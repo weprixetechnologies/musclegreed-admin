@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
 import { convertImageToAvifOrWebp } from '@/lib/imageConverter';
+import { useBranding, COLOR_SCHEMES, hexToRgba, adjustHexBrightness } from '@/context/BrandingContext';
 import {
   Save,
   RotateCcw,
@@ -24,9 +25,12 @@ import {
   HelpCircle,
   Link as LinkIcon,
   ExternalLink,
+  Palette,
+  Check,
 } from 'lucide-react';
 
 export default function HomepageCustomisePage() {
+  const { refreshBranding } = useBranding();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -35,9 +39,15 @@ export default function HomepageCustomisePage() {
   const [activeTab, setActiveTab] = useState('hero');
   const [uploadState, setUploadState] = useState({ key: null, phase: null }); // phase: 'converting' | 'uploading' | null
 
-  // Fetch current config on mount
+  // Fetch current config on mount & check query params
   useEffect(() => {
     fetchHomepageData();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab') === 'branding') {
+        setActiveTab('branding');
+      }
+    }
   }, []);
 
   const fetchHomepageData = async () => {
@@ -46,7 +56,22 @@ export default function HomepageCustomisePage() {
     try {
       const res = await api.get('/homepage');
       if (res.data?.success && res.data?.data) {
-        setData(res.data.data);
+        const d = res.data.data;
+        if (!d.branding) {
+          d.branding = {
+            logoUrl: '',
+            logoText: 'MUSCLE',
+            logoHighlight: 'GREED',
+            tagline: 'ELITE ATHLETIC SANCTUARY',
+            displayMode: 'text',
+            colorScheme: 'red',
+            primaryColor: '#FF1018',
+            primaryHover: '#ff2b32',
+            primaryDark: '#B90000',
+            primaryGlow: 'rgba(255, 16, 24, 0.4)',
+          };
+        }
+        setData(d);
       }
     } catch (err) {
       console.error('Error fetching homepage data:', err);
@@ -65,6 +90,7 @@ export default function HomepageCustomisePage() {
       if (res.data?.success) {
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 4000);
+        refreshBranding();
       }
     } catch (err) {
       console.error('Error updating homepage data:', err);
@@ -169,6 +195,7 @@ export default function HomepageCustomisePage() {
   }
 
   const tabs = [
+    { id: 'branding', name: '0. Logo & Color Schemes', icon: Palette },
     { id: 'hero', name: '1. Hero Background & Text', icon: Sparkles },
     { id: 'reviews-tiles', name: '2. Review Avatars & Scrolling Tiles', icon: ImageIcon },
     { id: 'services', name: '3. Services Cards', icon: Layers },
@@ -266,6 +293,456 @@ export default function HomepageCustomisePage() {
           );
         })}
       </div>
+
+      {/* ============================================================== */}
+      {/* TAB 0: BRANDING, LOGO & COLOR SCHEMES                         */}
+      {/* ============================================================== */}
+      {activeTab === 'branding' && (
+        <div className="space-y-6">
+          {/* Section 1: Logo & Visual Identity */}
+          <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-amber-400" />
+                  <span>Gym Logo & Brand Identity</span>
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Upload your gym's official logo or customize stylized typography. Updates both public website and admin portal.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+              {/* Left: Upload Image Logo */}
+              <div className="space-y-4 p-5 rounded-xl bg-zinc-950/60 border border-zinc-800">
+                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  Official Image Logo
+                </label>
+                <div className="relative h-32 rounded-xl bg-zinc-900/80 border-2 border-dashed border-zinc-800 hover:border-amber-500/50 transition-colors flex flex-col items-center justify-center p-4 overflow-hidden group">
+                  {data.branding?.logoUrl ? (
+                    <div className="relative w-full h-full flex items-center justify-center">
+                      <img
+                        src={data.branding.logoUrl}
+                        alt="Gym Logo"
+                        className="max-h-24 max-w-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="text-center space-y-1">
+                      <ImageIcon className="w-8 h-8 mx-auto text-zinc-600" />
+                      <p className="text-xs text-zinc-400 font-medium">No custom image logo uploaded</p>
+                      <p className="text-[10px] text-zinc-600">SVG, PNG, WebP, AVIF up to 10MB</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <label className="flex-1 py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-md">
+                    {renderUploadBtnContent('brand-logo', 'Upload Logo File')}
+                    <input
+                      type="file"
+                      accept="image/*,.svg"
+                      className="hidden"
+                      disabled={uploadState.key === 'brand-logo'}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          handleFileUpload(
+                            file,
+                            (url) => {
+                              setData((prev) => ({
+                                ...prev,
+                                branding: {
+                                  ...(prev.branding || {}),
+                                  logoUrl: url,
+                                  displayMode: 'image',
+                                },
+                              }));
+                            },
+                            'brand-logo'
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+
+                  {data.branding?.logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setData((prev) => ({
+                          ...prev,
+                          branding: {
+                            ...(prev.branding || {}),
+                            logoUrl: '',
+                            displayMode: 'text',
+                          },
+                        }));
+                      }}
+                      className="px-3 py-2 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-800/60 text-red-300 text-xs font-bold transition-colors flex items-center gap-1.5"
+                      title="Remove uploaded logo"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-mono text-zinc-400 mb-1">Direct Logo URL (CDN/External)</label>
+                  <input
+                    type="text"
+                    value={data.branding?.logoUrl || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setData((prev) => ({
+                        ...prev,
+                        branding: {
+                          ...(prev.branding || {}),
+                          logoUrl: val,
+                        },
+                      }));
+                    }}
+                    placeholder="https://.../logo.png"
+                    className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-amber-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Right: Typography & Text Logo Fallback */}
+              <div className="space-y-4 p-5 rounded-xl bg-zinc-950/60 border border-zinc-800 flex flex-col justify-between">
+                <div className="space-y-3.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    Stylized Text Logo Configuration
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-400 mb-1">Logo Name (Line 1)</label>
+                      <input
+                        type="text"
+                        value={data.branding?.logoText || 'MUSCLE'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setData((prev) => ({
+                            ...prev,
+                            branding: {
+                              ...(prev.branding || {}),
+                              logoText: val,
+                            },
+                          }));
+                        }}
+                        className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white uppercase font-bold focus:outline-none focus:border-amber-500 font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-400 mb-1">Highlight Word</label>
+                      <input
+                        type="text"
+                        value={data.branding?.logoHighlight || 'GREED'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setData((prev) => ({
+                            ...prev,
+                            branding: {
+                              ...(prev.branding || {}),
+                              logoHighlight: val,
+                            },
+                          }));
+                        }}
+                        className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white uppercase font-bold focus:outline-none focus:border-amber-500 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-zinc-400 mb-1">Tagline / Sub-Text</label>
+                    <input
+                      type="text"
+                      value={data.branding?.tagline || 'ELITE ATHLETIC SANCTUARY'}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setData((prev) => ({
+                          ...prev,
+                          branding: {
+                            ...(prev.branding || {}),
+                            tagline: val,
+                          },
+                        }));
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Live Logo Preview Box */}
+                <div className="p-4 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-1.5">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
+                    Live Logo Display Preview
+                  </span>
+                  <div className="h-14 flex items-center justify-between px-4 rounded-lg bg-black/60 border border-zinc-800/80">
+                    {data.branding?.logoUrl ? (
+                      <img
+                        src={data.branding.logoUrl}
+                        alt="Logo Preview"
+                        className="h-8 max-w-[160px] object-contain"
+                      />
+                    ) : (
+                      <div className="flex items-center gap-1.5 text-lg font-black uppercase tracking-tight">
+                        <span className="text-white">{data.branding?.logoText || 'MUSCLE'}</span>
+                        <span style={{ color: data.branding?.primaryColor || '#FF1018' }}>
+                          {data.branding?.logoHighlight || 'GREED'}
+                        </span>
+                      </div>
+                    )}
+                    <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
+                      PREVIEW
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Color Schemes & Palette */}
+          <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-base font-semibold text-white flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-400" />
+                  <span>Theme & Color Schemes</span>
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Select a high-performance athletic color palette or specify a custom hex code. Dynamic global CSS variables immediately adapt all buttons, glowing borders, hero typography, and badges.
+                </p>
+              </div>
+            </div>
+
+            {/* Preset Swatches Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2 mb-6">
+              {Object.values(COLOR_SCHEMES).map((scheme) => {
+                const isSelected =
+                  data.branding?.colorScheme === scheme.id ||
+                  (!data.branding?.colorScheme && scheme.id === 'red');
+
+                return (
+                  <button
+                    key={scheme.id}
+                    type="button"
+                    onClick={() => {
+                      setData((prev) => ({
+                        ...prev,
+                        branding: {
+                          ...(prev.branding || {}),
+                          colorScheme: scheme.id,
+                          primaryColor: scheme.primaryColor,
+                          primaryHover: scheme.primaryHover,
+                          primaryDark: scheme.primaryDark,
+                          primaryGlow: scheme.primaryGlow,
+                          primarySubtle: scheme.primarySubtle,
+                          primaryBorder: scheme.primaryBorder,
+                        },
+                      }));
+                    }}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between h-28 ${
+                      isSelected
+                        ? 'border-white bg-zinc-800/90 shadow-xl ring-2 ring-white/20'
+                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700 hover:bg-zinc-900/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className="w-5 h-5 rounded-full border border-white/20 shadow-lg"
+                        style={{ backgroundColor: scheme.previewColor }}
+                      />
+                      {isSelected && (
+                        <span className="w-4 h-4 rounded-full bg-white text-zinc-950 flex items-center justify-center text-[10px] font-black">
+                          ✓
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-white tracking-tight">{scheme.name.split('(')[0]}</p>
+                      <p className="text-[10px] font-mono text-zinc-400">{scheme.primaryColor}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Custom Color Selector & Live Preview */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-zinc-800/80">
+              {/* Custom Color Inputs */}
+              <div className="p-5 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-4">
+                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  Custom Accent Hex Color
+                </label>
+                <div className="flex items-center gap-3">
+                  <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-zinc-700 shrink-0 shadow-lg cursor-pointer">
+                    <input
+                      type="color"
+                      value={data.branding?.primaryColor || '#FF1018'}
+                      onChange={(e) => {
+                        const hex = e.target.value;
+                        const hover = adjustHexBrightness(hex, 15);
+                        const dark = adjustHexBrightness(hex, -15);
+                        const glow = hexToRgba(hex, 0.4);
+                        const subtle = hexToRgba(hex, 0.12);
+                        const border = hexToRgba(hex, 0.3);
+
+                        setData((prev) => ({
+                          ...prev,
+                          branding: {
+                            ...(prev.branding || {}),
+                            colorScheme: 'custom',
+                            primaryColor: hex,
+                            primaryHover: hover,
+                            primaryDark: dark,
+                            primaryGlow: glow,
+                            primarySubtle: subtle,
+                            primaryBorder: border,
+                          },
+                        }));
+                      }}
+                      className="absolute -inset-2 w-16 h-16 cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="flex-1">
+                    <label className="block text-[10px] font-mono text-zinc-500 uppercase mb-1">
+                      Hex Code (e.g. #FF1018, #f59e0b)
+                    </label>
+                    <input
+                      type="text"
+                      value={data.branding?.primaryColor || '#FF1018'}
+                      onChange={(e) => {
+                        const hex = e.target.value;
+                        const hover = adjustHexBrightness(hex, 15);
+                        const dark = adjustHexBrightness(hex, -15);
+                        const glow = hexToRgba(hex, 0.4);
+                        const subtle = hexToRgba(hex, 0.12);
+                        const border = hexToRgba(hex, 0.3);
+
+                        setData((prev) => ({
+                          ...prev,
+                          branding: {
+                            ...(prev.branding || {}),
+                            colorScheme: 'custom',
+                            primaryColor: hex,
+                            primaryHover: hover,
+                            primaryDark: dark,
+                            primaryGlow: glow,
+                            primarySubtle: subtle,
+                            primaryBorder: border,
+                          },
+                        }));
+                      }}
+                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white font-mono uppercase focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs font-mono text-zinc-400 pt-1">
+                  <div className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800">
+                    <span className="text-[10px] text-zinc-500 block">Computed Hover</span>
+                    <span className="text-white font-bold">{data.branding?.primaryHover || '#ff2b32'}</span>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800">
+                    <span className="text-[10px] text-zinc-500 block">Computed Dark</span>
+                    <span className="text-white font-bold">{data.branding?.primaryDark || '#B90000'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Interactive Component Theme Preview */}
+              <div className="p-5 rounded-xl bg-zinc-950/60 border border-zinc-800 space-y-4">
+                <label className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
+                  Live Component Adaptation Preview
+                </label>
+
+                <div className="p-4 rounded-xl bg-zinc-900/90 border border-zinc-800 space-y-4">
+                  {/* Buttons preview */}
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-mono uppercase text-zinc-500 block">Button Variants</span>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <button
+                        type="button"
+                        style={{
+                          backgroundColor: data.branding?.primaryColor || '#FF1018',
+                          boxShadow: `0 4px 20px ${data.branding?.primaryGlow || 'rgba(255,16,24,0.4)'}`,
+                        }}
+                        className="px-4 py-2 rounded-lg text-white font-bold text-xs uppercase tracking-wider shadow-lg transition-transform hover:scale-105"
+                      >
+                        Connect Now
+                      </button>
+
+                      <button
+                        type="button"
+                        style={{
+                          borderColor: data.branding?.primaryColor || '#FF1018',
+                          color: data.branding?.primaryColor || '#FF1018',
+                          backgroundColor: hexToRgba(data.branding?.primaryColor || '#FF1018', 0.1),
+                        }}
+                        className="px-4 py-2 rounded-lg border font-bold text-xs uppercase tracking-wider transition-all"
+                      >
+                        View Services
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Badges preview */}
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-mono uppercase text-zinc-500 block">Badges & Indicators</span>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span
+                        style={{
+                          backgroundColor: hexToRgba(data.branding?.primaryColor || '#FF1018', 0.15),
+                          borderColor: hexToRgba(data.branding?.primaryColor || '#FF1018', 0.35),
+                          color: data.branding?.primaryColor || '#FF1018',
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border flex items-center gap-1.5 font-mono"
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full animate-pulse"
+                          style={{ backgroundColor: data.branding?.primaryColor || '#FF1018' }}
+                        />
+                        <span>FACILITY LIVE</span>
+                      </span>
+
+                      <span
+                        style={{
+                          borderColor: hexToRgba(data.branding?.primaryColor || '#FF1018', 0.3),
+                          color: '#ffffff',
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[10px] font-mono border bg-zinc-950 font-bold"
+                      >
+                        CSS Var: <strong style={{ color: data.branding?.primaryColor || '#FF1018' }}>--brand-primary</strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Typography glow preview */}
+                  <div className="pt-2 border-t border-zinc-800">
+                    <p className="text-sm font-extrabold uppercase tracking-tight text-white">
+                      REACH YOUR{' '}
+                      <span
+                        style={{
+                          color: data.branding?.primaryColor || '#FF1018',
+                          textShadow: `0 0 20px ${data.branding?.primaryGlow || 'rgba(255,16,24,0.4)'}`,
+                        }}
+                      >
+                        FITNESS GOALS
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* TAB 1: HERO SECTION BACKGROUND & TEXTS                         */}

@@ -30,6 +30,9 @@ const ICON_MAP = {
   subscriptions: Activity,
   revenue: IndianRupee,
   checkins: UserCheck,
+  athletes: Users,
+  staff_on_duty: UserCog,
+  punches: QrCode,
 };
 
 const COLOR_MAP = {
@@ -37,6 +40,9 @@ const COLOR_MAP = {
   subscriptions: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 group-hover:border-amber-400/60',
   revenue: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-400/60',
   checkins: 'from-purple-500/20 to-purple-600/10 text-purple-400 border-purple-500/30 group-hover:border-purple-400/60',
+  athletes: 'from-blue-500/20 to-blue-600/10 text-blue-400 border-blue-500/30 group-hover:border-blue-400/60',
+  staff_on_duty: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 group-hover:border-amber-400/60',
+  punches: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-400/60',
 };
 
 export default function DashboardPage() {
@@ -48,6 +54,9 @@ export default function DashboardPage() {
   const [myAttendance, setMyAttendance] = useState(null);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [currentDateStr, setCurrentDateStr] = useState('');
+
+  const role = (admin?.role || '').toLowerCase();
+  const isTrainer = role === 'trainer';
 
   const fetchDashboardStats = useCallback(async () => {
     setLoadingStats(true);
@@ -91,7 +100,42 @@ export default function DashboardPage() {
     }
   }, [admin, fetchDashboardStats, fetchMyAttendance]);
 
-  const statsList = dashboardData?.stats || [
+  const fallbackTrainerStats = [
+    {
+      id: 'checkins',
+      name: "Today's Floor Check-ins",
+      value: '...',
+      change: 'Auditing check-ins...',
+      trend: 'up',
+      href: '/dashboard/attendance',
+    },
+    {
+      id: 'athletes',
+      name: 'Athletes Present Today',
+      value: '...',
+      change: 'Loading athletes...',
+      trend: 'up',
+      href: '/dashboard/attendance',
+    },
+    {
+      id: 'staff_on_duty',
+      name: 'Staff & Trainers on Duty',
+      value: '...',
+      change: 'Loading shift presence...',
+      trend: 'up',
+      href: '/dashboard/attendance',
+    },
+    {
+      id: 'punches',
+      name: 'Total Facility Punches',
+      value: '...',
+      change: 'Auditing punches...',
+      trend: 'up',
+      href: '/dashboard/attendance',
+    },
+  ];
+
+  const fallbackAdminStats = [
     {
       id: 'members',
       name: 'Total Members',
@@ -126,7 +170,15 @@ export default function DashboardPage() {
     },
   ];
 
-  const recentActivityList = dashboardData?.recentActivity || [];
+  const rawStats = dashboardData?.stats || (isTrainer ? fallbackTrainerStats : fallbackAdminStats);
+  const statsList = isTrainer
+    ? rawStats.filter((s) => s.id !== 'revenue' && s.id !== 'members' && s.id !== 'subscriptions')
+    : rawStats;
+
+  const rawActivity = dashboardData?.recentActivity || [];
+  const recentActivityList = isTrainer
+    ? rawActivity.filter((a) => a.type !== 'subscription')
+    : rawActivity;
 
   return (
     <div className="space-y-6">
@@ -146,7 +198,9 @@ export default function DashboardPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-            Real-time live gym metrics, member passes, check-in audit, and personal attendance.
+            {isTrainer
+              ? 'Real-time floor check-ins, athlete attendance, and personal shift tracking.'
+              : 'Real-time live gym metrics, member passes, check-in audit, and personal attendance.'}
           </p>
         </div>
 
@@ -293,8 +347,14 @@ export default function DashboardPage() {
         <div className="lg:col-span-2 bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-6">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="text-base font-semibold text-white">Live Gym Activity</h2>
-              <p className="text-xs text-zinc-400">Recent check-ins and membership transactions</p>
+              <h2 className="text-base font-semibold text-white">
+                {isTrainer ? "Today's Floor Activity" : 'Live Gym Activity'}
+              </h2>
+              <p className="text-xs text-zinc-400">
+                {isTrainer
+                  ? 'Recent athlete and staff attendance check-ins'
+                  : 'Recent check-ins and membership transactions'}
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
@@ -307,12 +367,18 @@ export default function DashboardPage() {
           {loadingStats && !dashboardData ? (
             <div className="py-12 text-center space-y-2">
               <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs text-zinc-500 font-mono">Fetching latest gym transactions...</p>
+              <p className="text-xs text-zinc-500 font-mono">
+                {isTrainer ? 'Fetching latest attendance logs...' : 'Fetching latest gym transactions...'}
+              </p>
             </div>
           ) : recentActivityList.length === 0 ? (
             <div className="py-12 text-center text-zinc-500 text-xs font-mono space-y-2">
               <Clock className="w-8 h-8 mx-auto text-zinc-600" />
-              <p>No recent member check-ins or orders recorded yet.</p>
+              <p>
+                {isTrainer
+                  ? 'No athlete check-ins recorded yet today.'
+                  : 'No recent member check-ins or orders recorded yet.'}
+              </p>
             </div>
           ) : (
             <div className="divide-y divide-zinc-800/80">
@@ -366,20 +432,41 @@ export default function DashboardPage() {
           )}
 
           <div className="pt-4 mt-3 border-t border-zinc-800 flex items-center justify-between text-xs">
-            <Link
-              href="/dashboard/subscriptions"
-              className="text-amber-400 hover:text-amber-300 font-bold uppercase transition-colors flex items-center gap-1"
-            >
-              <span>Review Subscription Orders</span>
-              <ArrowRight className="w-3 h-3" />
-            </Link>
-            <Link
-              href="/dashboard/attendance"
-              className="text-zinc-400 hover:text-white transition-colors flex items-center gap-1"
-            >
-              <span>View Full Attendance Sheet</span>
-              <ArrowRight className="w-3 h-3" />
-            </Link>
+            {!isTrainer ? (
+              <>
+                <Link
+                  href="/dashboard/subscriptions"
+                  className="text-amber-400 hover:text-amber-300 font-bold uppercase transition-colors flex items-center gap-1"
+                >
+                  <span>Review Subscription Orders</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+                <Link
+                  href="/dashboard/attendance"
+                  className="text-zinc-400 hover:text-white transition-colors flex items-center gap-1"
+                >
+                  <span>View Full Attendance Sheet</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setCameraModalOpen(true)}
+                  className="text-amber-400 hover:text-amber-300 font-bold uppercase transition-colors flex items-center gap-1 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Clock Shift IN / OUT</span>
+                </button>
+                <Link
+                  href="/dashboard/attendance"
+                  className="text-amber-400 hover:text-amber-300 font-bold uppercase transition-colors flex items-center gap-1"
+                >
+                  <span>View Full Attendance Sheet</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
 
@@ -420,22 +507,39 @@ export default function DashboardPage() {
               {dashboardData?.summary && (
                 <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-xs space-y-2">
                   <span className="text-[10px] uppercase font-bold text-zinc-500 font-mono block">
-                    Fast Pass Overview
+                    {isTrainer ? 'Floor Presence Today' : 'Fast Pass Overview'}
                   </span>
-                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
-                    <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
-                      <span className="text-zinc-500 block text-[10px]">Active Passes</span>
-                      <strong className="text-emerald-400 text-sm">
-                        {dashboardData.summary.activeSubscriptions}
-                      </strong>
+                  {isTrainer ? (
+                    <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                      <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px]">Athletes Today</span>
+                        <strong className="text-emerald-400 text-sm">
+                          {dashboardData.summary.memberCheckinsToday ?? 0}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px]">Staff on Duty</span>
+                        <strong className="text-amber-400 text-sm">
+                          {dashboardData.summary.staffCheckinsToday ?? 0}
+                        </strong>
+                      </div>
                     </div>
-                    <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
-                      <span className="text-zinc-500 block text-[10px]">Pending Review</span>
-                      <strong className="text-amber-400 text-sm">
-                        {dashboardData.summary.pendingSubscriptions}
-                      </strong>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                      <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px]">Active Passes</span>
+                        <strong className="text-emerald-400 text-sm">
+                          {dashboardData.summary.activeSubscriptions}
+                        </strong>
+                      </div>
+                      <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px]">Pending Review</span>
+                        <strong className="text-amber-400 text-sm">
+                          {dashboardData.summary.pendingSubscriptions}
+                        </strong>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
             </div>

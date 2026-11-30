@@ -19,12 +19,15 @@ import {
   QrCode,
   UserCog,
   Camera,
+  Palette,
 } from 'lucide-react';
+import { useBranding } from '@/context/BrandingContext';
 import CameraScannerModal from '@/components/attendance/CameraScannerModal';
 
 export default function Sidebar() {
   const pathname = usePathname();
   const { admin, logout } = useAuth();
+  const { branding } = useBranding();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
@@ -77,6 +80,11 @@ export default function Sidebar() {
         icon: LayoutDashboard,
       },
       {
+        name: 'Logo & Colors',
+        href: '/dashboard/homepage?tab=branding',
+        icon: Palette,
+      },
+      {
         name: 'Homepage Customise',
         href: '/dashboard/homepage',
         icon: LayoutTemplate,
@@ -114,17 +122,33 @@ export default function Sidebar() {
       {/* Brand Header */}
       <div className="p-6 border-b border-zinc-800/80 flex items-center justify-between">
         <Link href="/dashboard" className="flex items-center gap-3 group">
-          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform">
-            <Dumbbell className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-base font-bold text-white tracking-tight flex items-center gap-1">
-              MUSCLE<span className="text-amber-400">GREED</span>
-            </span>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-500/90 block">
-              Control Panel
-            </span>
-          </div>
+          {branding?.logoUrl ? (
+            <div className="flex items-center gap-2.5">
+              <img
+                src={branding.logoUrl}
+                alt={branding.logoText || 'Logo'}
+                className="h-9 w-auto max-w-[150px] object-contain group-hover:scale-105 transition-transform"
+              />
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-500/90 block font-mono">
+                Admin
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-400 text-zinc-950 font-bold shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform">
+                <Dumbbell className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-base font-bold text-white tracking-tight flex items-center gap-1">
+                  {branding?.logoText || 'MUSCLE'}
+                  <span className="text-amber-400">{branding?.logoHighlight || 'GREED'}</span>
+                </span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-500/90 block">
+                  {branding?.tagline || 'Control Panel'}
+                </span>
+              </div>
+            </>
+          )}
         </Link>
         <button
           onClick={() => setMobileOpen(false)}

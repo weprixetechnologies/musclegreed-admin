@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -24,6 +25,7 @@ import {
 
 export default function MembersPage() {
   const { admin } = useAuth();
+  const router = useRouter();
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -34,9 +36,13 @@ export default function MembersPage() {
 
   useEffect(() => {
     if (admin) {
+      if ((admin.role || '').toLowerCase() === 'trainer') {
+        router.replace('/dashboard');
+        return;
+      }
       fetchMembers();
     }
-  }, [admin]);
+  }, [admin, router]);
 
   const fetchMembers = async () => {
     setLoading(true);

@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { useBranding } from '@/context/BrandingContext';
 import { Dumbbell, Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
   const { login, admin, loading: authLoading } = useAuth();
+  const { branding } = useBranding();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -65,13 +67,23 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-600 to-amber-400 text-zinc-950 shadow-lg shadow-amber-500/20 mb-4">
-            <Dumbbell className="w-8 h-8" />
-          </div>
+          {branding?.logoUrl ? (
+            <div className="mb-4 flex justify-center">
+              <img
+                src={branding.logoUrl}
+                alt={branding.logoText || 'Logo'}
+                className="h-12 w-auto max-w-[200px] object-contain drop-shadow-lg"
+              />
+            </div>
+          ) : (
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-600 to-amber-400 text-zinc-950 shadow-lg shadow-amber-500/20 mb-4">
+              <Dumbbell className="w-8 h-8" />
+            </div>
+          )}
           <h1 className="text-2xl font-bold tracking-tight text-white flex items-center justify-center gap-2">
-            MUSCLE<span className="text-amber-400">GREED</span>
+            {branding?.logoText || 'MUSCLE'}<span className="text-amber-400">{branding?.logoHighlight || 'GREED'}</span>
           </h1>
-          <p className="text-sm text-zinc-400 mt-1">Admin Portal & Staff Access</p>
+          <p className="text-sm text-zinc-400 mt-1">{branding?.tagline || 'Admin Portal & Staff Access'}</p>
         </div>
 
         {/* Card */}

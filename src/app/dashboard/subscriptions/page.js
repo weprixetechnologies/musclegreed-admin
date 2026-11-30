@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
 import {
   CreditCard,
@@ -25,6 +27,8 @@ import PaymentApprovalsTab from '@/components/subscriptions/PaymentApprovalsTab'
 import PaymentScannerTab from '@/components/subscriptions/PaymentScannerTab';
 
 export default function SubscriptionsManagementPage() {
+  const router = useRouter();
+  const { admin } = useAuth();
   const [services, setServices] = useState([]);
   const [subscriptions, setSubscriptions] = useState({});
   const [selectedServiceId, setSelectedServiceId] = useState('');
@@ -35,8 +39,12 @@ export default function SubscriptionsManagementPage() {
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
+    if (admin && (admin.role || '').toLowerCase() === 'trainer') {
+      router.replace('/dashboard');
+      return;
+    }
     fetchInitialData();
-  }, []);
+  }, [admin, router]);
 
   const fetchInitialData = async () => {
     setLoading(true);
