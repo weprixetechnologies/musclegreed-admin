@@ -105,6 +105,11 @@ export default function PrintableA4Poster({ qrSettings, isOpen, onClose }) {
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Security Token: {qrSettings.qrToken}</span>
               </div>
+              {qrSettings.attendanceUrl && (
+                <div className="text-[10px] font-mono text-zinc-500 pt-0.5 select-all">
+                  Direct Link: {qrSettings.attendanceUrl}
+                </div>
+              )}
             </div>
           </div>
 

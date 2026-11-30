@@ -1070,6 +1070,21 @@ export default function AttendanceDashboardPage() {
                       <div className="text-sm font-mono font-bold text-white truncate">
                         {qrSettings?.qrToken || 'N/A'}
                       </div>
+                      {qrSettings?.attendanceUrl && (
+                        <div className="mt-1.5 p-2 rounded-lg bg-zinc-900 border border-zinc-800">
+                          <span className="text-[10px] font-mono uppercase text-zinc-500 font-semibold block">
+                            ATTENDANCE SCANNER LINK
+                          </span>
+                          <a
+                            href={qrSettings.attendanceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs font-mono text-amber-400 hover:text-amber-300 break-all underline underline-offset-2 transition-colors block mt-0.5"
+                          >
+                            {qrSettings.attendanceUrl}
+                          </a>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1 justify-center sm:justify-start">
