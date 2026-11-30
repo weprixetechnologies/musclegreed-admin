@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Users,
   Calendar,
@@ -16,17 +16,17 @@ import {
   CheckCircle2,
   AlertCircle,
   Activity,
-  Layers,
-  Dumbbell,
+  UserCheck,
   Check,
   Copy,
-  Settings,
+  Camera,
   X,
-  Sparkles,
+  UserCog,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import PrintableA4Poster from '@/components/attendance/PrintableA4Poster';
+import CameraScannerModal from '@/components/attendance/CameraScannerModal';
 
 function getLocalDateString(d = new Date()) {
   const year = d.getFullYear();
@@ -38,6 +38,22 @@ function getLocalDateString(d = new Date()) {
 function formatDisplayDate(dateStr) {
   if (!dateStr) return 'N/A';
   try {
+    // Avoid UTC parsing issues by extracting year, month, day components
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      const d = new Date(year, month, day);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+      }
+    }
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
     return d.toLocaleDateString('en-US', {
@@ -53,16 +69,23 @@ function formatDisplayDate(dateStr) {
 
 export default function AttendanceDashboardPage() {
   const { admin } = useAuth();
+  const [activeTab, setActiveTab] = useState('members'); // 'members' | 'staff'
   const [selectedDate, setSelectedDate] = useState('');
   const [todayDate, setTodayDate] = useState('');
+
+  // Attendance Sheets
   const [memberAttendance, setMemberAttendance] = useState([]);
+  const [staffAttendance, setStaffAttendance] = useState([]);
   const [loadingSheet, setLoadingSheet] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'IN' | 'OUT'
-  const [expandedUserId, setExpandedUserId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('ALL'); // 'ALL' | 'IN' | 'OUT' | 'ABSENT'
+  const [expandedId, setExpandedId] = useState(null);
+
+  // Camera Punch Modal
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
 
   // Settings / Poster Modal
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
@@ -84,20 +107,11 @@ export default function AttendanceDashboardPage() {
 
   const isAdminOrSuper = ['superadmin', 'admin'].includes(admin?.role?.toLowerCase());
 
-  useEffect(() => {
-    if (admin) {
-      const today = getLocalDateString();
-      setTodayDate(today);
-      setSelectedDate(today);
-      fetchMemberAttendanceSheet(today);
-    }
-  }, [admin]);
-
-  const fetchMemberAttendanceSheet = async (date) => {
+  const fetchMemberAttendanceSheet = useCallback(async (date) => {
     setLoadingSheet(true);
     setErrorMsg('');
     try {
-      const target = date || selectedDate;
+      const target = (date && date.trim()) || selectedDate || getLocalDateString();
       const res = await api.get(`/attendance/members?date=${target}`);
       if (res.data?.success) {
         setMemberAttendance(res.data.data || []);
@@ -109,6 +123,48 @@ export default function AttendanceDashboardPage() {
       setErrorMsg(err.response?.data?.message || 'Failed to load member attendance sheet.');
     } finally {
       setLoadingSheet(false);
+    }
+  }, [selectedDate]);
+
+  const fetchStaffAttendanceSheet = useCallback(async (date) => {
+    setLoadingSheet(true);
+    setErrorMsg('');
+    try {
+      const target = (date && date.trim()) || selectedDate || getLocalDateString();
+      const res = await api.get(`/attendance/logs?date=${target}`);
+      if (res.data?.success) {
+        setStaffAttendance(res.data.data || []);
+      } else {
+        setErrorMsg(res.data?.message || 'Failed to fetch staff attendance sheet.');
+      }
+    } catch (err) {
+      console.error('Error fetching staff attendance:', err);
+      setErrorMsg(err.response?.data?.message || 'Failed to load staff attendance sheet.');
+    } finally {
+      setLoadingSheet(false);
+    }
+  }, [selectedDate]);
+
+  // Initial load
+  useEffect(() => {
+    if (admin) {
+      const today = getLocalDateString();
+      setTodayDate(today);
+      setSelectedDate(today);
+      if (activeTab === 'members') {
+        fetchMemberAttendanceSheet(today);
+      } else {
+        fetchStaffAttendanceSheet(today);
+      }
+    }
+  }, [admin, activeTab, fetchMemberAttendanceSheet, fetchStaffAttendanceSheet]);
+
+  const refreshActiveSheet = () => {
+    const target = selectedDate || todayDate || getLocalDateString();
+    if (activeTab === 'members') {
+      fetchMemberAttendanceSheet(target);
+    } else {
+      fetchStaffAttendanceSheet(target);
     }
   };
 
@@ -139,13 +195,23 @@ export default function AttendanceDashboardPage() {
   const handleDateChange = (e) => {
     const newDate = e.target.value;
     setSelectedDate(newDate);
-    fetchMemberAttendanceSheet(newDate);
+    if (newDate) {
+      if (activeTab === 'members') {
+        fetchMemberAttendanceSheet(newDate);
+      } else {
+        fetchStaffAttendanceSheet(newDate);
+      }
+    }
   };
 
   const handleJumpToToday = () => {
     const today = todayDate || getLocalDateString();
     setSelectedDate(today);
-    fetchMemberAttendanceSheet(today);
+    if (activeTab === 'members') {
+      fetchMemberAttendanceSheet(today);
+    } else {
+      fetchStaffAttendanceSheet(today);
+    }
   };
 
   const handleRegenerateQR = async () => {
@@ -234,24 +300,36 @@ export default function AttendanceDashboardPage() {
     }
   };
 
-  // Metrics
-  const currentlyWorkingOutCount = useMemo(
+  // Metrics for Members
+  const memberCurrentlyIn = useMemo(
     () => memberAttendance.filter((m) => m.isCurrentlyIn).length,
     [memberAttendance]
   );
-  const completedWorkoutCount = useMemo(
-    () => memberAttendance.filter((m) => !m.isCurrentlyIn).length,
+  const memberCompleted = useMemo(
+    () => memberAttendance.filter((m) => !m.isCurrentlyIn && m.totalPunchesCount > 0).length,
     [memberAttendance]
   );
 
-  // Filtered member attendance list
-  const filteredList = useMemo(() => {
+  // Metrics for Staff
+  const staffCurrentlyIn = useMemo(
+    () => staffAttendance.filter((s) => s.isCurrentlyIn).length,
+    [staffAttendance]
+  );
+  const staffCompleted = useMemo(
+    () => staffAttendance.filter((s) => !s.isCurrentlyIn && s.status !== 'ABSENT').length,
+    [staffAttendance]
+  );
+  const staffActiveToday = useMemo(
+    () => staffAttendance.filter((s) => s.totalPunchesCount > 0).length,
+    [staffAttendance]
+  );
+
+  // Filtered Member List
+  const filteredMemberList = useMemo(() => {
     return memberAttendance.filter((m) => {
-      // Status filter
       if (statusFilter === 'IN' && !m.isCurrentlyIn) return false;
       if (statusFilter === 'OUT' && m.isCurrentlyIn) return false;
 
-      // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const nameMatch = m.name?.toLowerCase().includes(q);
@@ -263,6 +341,25 @@ export default function AttendanceDashboardPage() {
       return true;
     });
   }, [memberAttendance, statusFilter, searchQuery]);
+
+  // Filtered Staff List
+  const filteredStaffList = useMemo(() => {
+    return staffAttendance.filter((s) => {
+      if (statusFilter === 'IN' && !s.isCurrentlyIn) return false;
+      if (statusFilter === 'OUT' && (s.isCurrentlyIn || s.status === 'ABSENT')) return false;
+      if (statusFilter === 'ABSENT' && s.status !== 'ABSENT') return false;
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const nameMatch = s.name?.toLowerCase().includes(q);
+        const emailMatch = s.email?.toLowerCase().includes(q);
+        const roleMatch = s.role?.toLowerCase().includes(q);
+        const phoneMatch = s.phone?.toLowerCase().includes(q);
+        return nameMatch || emailMatch || roleMatch || phoneMatch;
+      }
+      return true;
+    });
+  }, [staffAttendance, statusFilter, searchQuery]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
@@ -278,10 +375,10 @@ export default function AttendanceDashboardPage() {
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white flex items-center gap-2.5">
             <Users className="w-7 h-7 text-amber-400" />
-            <span>MEMBER ATTENDANCE SHEET</span>
+            <span>ATTENDANCE &amp; CHECK-IN AUDIT</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Live check-in audit, facility occupancy, and workout hours for all gym members on{' '}
+            Live check-in audit, facility occupancy, and workout hours on{' '}
             <strong className="text-white">{formatDisplayDate(selectedDate)}</strong>.
           </p>
         </div>
@@ -311,12 +408,21 @@ export default function AttendanceDashboardPage() {
 
           {/* Refresh Sheet Button */}
           <button
-            onClick={() => fetchMemberAttendanceSheet(selectedDate)}
+            onClick={refreshActiveSheet}
             disabled={loadingSheet}
             title="Refresh Sheet"
             className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${loadingSheet ? 'animate-spin text-amber-400' : ''}`} />
+          </button>
+
+          {/* Quick Punch Camera Scanner Button */}
+          <button
+            onClick={() => setCameraModalOpen(true)}
+            className="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <Camera className="w-3.5 h-3.5 text-amber-400" />
+            <span>Punch (Camera)</span>
           </button>
 
           {/* Print Sheet Button */}
@@ -326,7 +432,7 @@ export default function AttendanceDashboardPage() {
             className="px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-bold uppercase transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">Print Sheet</span>
+            <span className="hidden sm:inline">Print</span>
           </button>
 
           {/* QR Settings & Poster Config Button */}
@@ -343,10 +449,47 @@ export default function AttendanceDashboardPage() {
       </div>
 
       {/* ========================================================= */}
-      {/* KPI METRICS OVERVIEW */}
+      {/* PRIMARY TAB SELECTOR: MEMBERS VS STAFF */}
+      {/* ========================================================= */}
+      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 w-fit">
+        <button
+          onClick={() => {
+            setActiveTab('members');
+            setStatusFilter('ALL');
+            setExpandedId(null);
+          }}
+          className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === 'members'
+              ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>Member Athletes ({memberAttendance.length})</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('staff');
+            setStatusFilter('ALL');
+            setExpandedId(null);
+          }}
+          className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === 'staff'
+              ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          <UserCog className="w-4 h-4" />
+          <span>Staff &amp; Trainers ({staffAttendance.length})</span>
+        </button>
+      </div>
+
+      {/* ========================================================= */}
+      {/* KPI METRICS OVERVIEW (DYNAMIC FOR ACTIVE TAB) */}
       {/* ========================================================= */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Check-ins */}
+        {/* Total Metric */}
         <button
           onClick={() => setStatusFilter('ALL')}
           className={`p-4 sm:p-5 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -357,21 +500,23 @@ export default function AttendanceDashboardPage() {
         >
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-zinc-400 font-mono">
-              TOTAL CHECK-INS TODAY
+              {activeTab === 'members' ? 'TOTAL MEMBER CHECK-INS' : 'TOTAL STAFF ON DUTY'}
             </span>
             <div className="w-7 h-7 rounded-lg bg-zinc-800 flex items-center justify-center text-zinc-300">
-              <Users className="w-3.5 h-3.5" />
+              {activeTab === 'members' ? <Users className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black font-mono text-white">
-            {memberAttendance.length}
+            {activeTab === 'members' ? memberAttendance.length : staffActiveToday}
           </div>
           <div className="text-[11px] text-zinc-400 mt-1">
-            Athletes attended on {formatDisplayDate(selectedDate)}
+            {activeTab === 'members'
+              ? `Athletes checked in on ${formatDisplayDate(selectedDate)}`
+              : `Staff who punched in on ${formatDisplayDate(selectedDate)}`}
           </div>
         </button>
 
-        {/* Currently Working Out */}
+        {/* Currently Working Out / In Facility */}
         <button
           onClick={() => setStatusFilter('IN')}
           className={`p-4 sm:p-5 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -389,18 +534,18 @@ export default function AttendanceDashboardPage() {
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black font-mono text-emerald-400 flex items-baseline gap-2">
-            {currentlyWorkingOutCount}
-            {currentlyWorkingOutCount > 0 && (
+            {activeTab === 'members' ? memberCurrentlyIn : staffCurrentlyIn}
+            {(activeTab === 'members' ? memberCurrentlyIn : staffCurrentlyIn) > 0 && (
               <span className="text-[10px] font-mono text-emerald-400 uppercase">Live</span>
             )}
           </div>
           <div className="text-[11px] text-zinc-400 mt-1 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Active workout sessions right now</span>
+            <span>Active on gym premises right now</span>
           </div>
         </button>
 
-        {/* Completed Workouts */}
+        {/* Completed Sessions / Workouts */}
         <button
           onClick={() => setStatusFilter('OUT')}
           className={`p-4 sm:p-5 rounded-2xl border text-left transition-all cursor-pointer ${
@@ -411,21 +556,21 @@ export default function AttendanceDashboardPage() {
         >
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-400 font-mono">
-              SESSIONS COMPLETED
+              {activeTab === 'members' ? 'SESSIONS COMPLETED' : 'SHIFTS COMPLETED'}
             </span>
             <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
               <Clock className="w-3.5 h-3.5" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black font-mono text-amber-400">
-            {completedWorkoutCount}
+            {activeTab === 'members' ? memberCompleted : staffCompleted}
           </div>
           <div className="text-[11px] text-zinc-400 mt-1">
-            Checked out after completing workout
+            Checked out after finishing workout / shift
           </div>
         </button>
 
-        {/* Facility Protection Metric */}
+        {/* Geofence Status */}
         <div className="p-4 sm:p-5 rounded-2xl bg-zinc-900/50 border border-zinc-800 text-left">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-blue-400 font-mono">
@@ -451,9 +596,30 @@ export default function AttendanceDashboardPage() {
         {/* Status Filter Pills */}
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-zinc-900 border border-zinc-800 overflow-x-auto">
           {[
-            { id: 'ALL', label: 'All Members', count: memberAttendance.length },
-            { id: 'IN', label: 'Currently In', count: currentlyWorkingOutCount },
-            { id: 'OUT', label: 'Checked Out', count: completedWorkoutCount },
+            {
+              id: 'ALL',
+              label: activeTab === 'members' ? 'All Members' : 'All Staff',
+              count: activeTab === 'members' ? memberAttendance.length : staffAttendance.length,
+            },
+            {
+              id: 'IN',
+              label: 'Currently In',
+              count: activeTab === 'members' ? memberCurrentlyIn : staffCurrentlyIn,
+            },
+            {
+              id: 'OUT',
+              label: 'Checked Out',
+              count: activeTab === 'members' ? memberCompleted : staffCompleted,
+            },
+            ...(activeTab === 'staff'
+              ? [
+                  {
+                    id: 'ABSENT',
+                    label: 'Absent',
+                    count: staffAttendance.filter((s) => s.status === 'ABSENT').length,
+                  },
+                ]
+              : []),
           ].map((tab) => (
             <button
               key={tab.id}
@@ -477,7 +643,7 @@ export default function AttendanceDashboardPage() {
           <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search athlete, phone, ID..."
+            placeholder={activeTab === 'members' ? 'Search athlete, phone, ID...' : 'Search staff, email, role...'}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-7 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 transition-colors font-mono"
@@ -497,180 +663,357 @@ export default function AttendanceDashboardPage() {
       {errorMsg && (
         <div className="p-4 rounded-xl bg-red-950/60 border border-red-500/30 text-xs text-red-200 flex items-start gap-2.5">
           <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-          <div>{errorMsg}</div>
+          <div className="flex-1">{errorMsg}</div>
+          <button
+            onClick={refreshActiveSheet}
+            className="px-2 py-1 rounded bg-red-900/60 hover:bg-red-800 text-[11px] font-bold uppercase transition-colors"
+          >
+            Retry
+          </button>
         </div>
       )}
 
       {/* ========================================================= */}
-      {/* ATTENDANCE SHEET TABLE */}
+      {/* VIEW 1: MEMBER ATHLETES ATTENDANCE SHEET */}
       {/* ========================================================= */}
-      <div className="rounded-2xl bg-zinc-900 border border-zinc-800 overflow-hidden shadow-xl">
-        {loadingSheet ? (
-          <div className="py-20 text-center space-y-3">
-            <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs text-zinc-400 font-mono">
-              Loading member attendance sheet for {selectedDate}...
-            </p>
-          </div>
-        ) : filteredList.length === 0 ? (
-          <div className="py-20 px-6 text-center space-y-3">
-            <Users className="w-10 h-10 text-zinc-600 mx-auto" />
-            <h3 className="text-base font-bold uppercase text-white">No Attendance Records Found</h3>
-            <p className="text-xs text-zinc-400 max-w-md mx-auto">
-              {searchQuery
-                ? `No members matched "${searchQuery}" on ${formatDisplayDate(selectedDate)}.`
-                : `No members have scanned or checked in on ${formatDisplayDate(selectedDate)} yet.`}
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs font-mono">
-              <thead>
-                <tr className="border-b border-zinc-800 bg-zinc-950/60 text-zinc-400 text-[10px] uppercase tracking-wider">
-                  <th className="py-3.5 px-4 font-bold">Athlete Member</th>
-                  <th className="py-3.5 px-4 font-bold">Membership Pass</th>
-                  <th className="py-3.5 px-4 font-bold">Status</th>
-                  <th className="py-3.5 px-4 font-bold">Check-In Time</th>
-                  <th className="py-3.5 px-4 font-bold">Check-Out Time</th>
-                  <th className="py-3.5 px-4 font-bold">Workout Duration</th>
-                  <th className="py-3.5 px-4 font-bold">Proximity</th>
-                  <th className="py-3.5 px-4 font-bold text-right">Punches</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/60">
-                {filteredList.map((record) => {
-                  const isExpanded = expandedUserId === record.userId;
-                  return (
-                    <React.Fragment key={record.userId}>
-                      <tr className="hover:bg-zinc-800/40 transition-colors">
-                        {/* Member Name & Phone */}
-                        <td className="py-3 px-4">
-                          <div className="font-sans font-bold text-white text-sm">
-                            {record.name}
-                          </div>
-                          <div className="text-[11px] text-zinc-400">{record.phone}</div>
-                        </td>
+      {activeTab === 'members' && (
+        <div className="rounded-2xl bg-zinc-900 border border-zinc-800 overflow-hidden shadow-xl">
+          {loadingSheet ? (
+            <div className="py-20 text-center space-y-3">
+              <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-zinc-400 font-mono">
+                Loading member attendance sheet for {selectedDate}...
+              </p>
+            </div>
+          ) : filteredMemberList.length === 0 ? (
+            <div className="py-20 px-6 text-center space-y-3">
+              <Users className="w-10 h-10 text-zinc-600 mx-auto" />
+              <h3 className="text-base font-bold uppercase text-white">No Member Attendance Records</h3>
+              <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                {searchQuery
+                  ? `No members matched "${searchQuery}" on ${formatDisplayDate(selectedDate)}.`
+                  : `No members have scanned or checked in on ${formatDisplayDate(selectedDate)} yet.`}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs font-mono">
+                <thead>
+                  <tr className="border-b border-zinc-800 bg-zinc-950/60 text-zinc-400 text-[10px] uppercase tracking-wider">
+                    <th className="py-3.5 px-4 font-bold">Athlete Member</th>
+                    <th className="py-3.5 px-4 font-bold">Membership Pass</th>
+                    <th className="py-3.5 px-4 font-bold">Status</th>
+                    <th className="py-3.5 px-4 font-bold">Check-In Time</th>
+                    <th className="py-3.5 px-4 font-bold">Check-Out Time</th>
+                    <th className="py-3.5 px-4 font-bold">Workout Duration</th>
+                    <th className="py-3.5 px-4 font-bold">Proximity</th>
+                    <th className="py-3.5 px-4 font-bold text-right">Punches</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/60">
+                  {filteredMemberList.map((record) => {
+                    const isExpanded = expandedId === record.userId;
+                    return (
+                      <React.Fragment key={record.userId}>
+                        <tr className="hover:bg-zinc-800/40 transition-colors">
+                          {/* Member Name & Phone */}
+                          <td className="py-3 px-4">
+                            <div className="font-sans font-bold text-white text-sm">
+                              {record.name}
+                            </div>
+                            <div className="text-[11px] text-zinc-400">{record.phone}</div>
+                          </td>
 
-                        {/* Membership ID & Plan Title */}
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-1.5">
-                            <span className="px-2 py-0.5 rounded bg-zinc-800 text-amber-400 font-bold text-[11px]">
-                              {record.membershipId}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-zinc-400 font-sans mt-0.5">
-                            {record.planTitle}
-                          </div>
-                        </td>
-
-                        {/* Status Badge */}
-                        <td className="py-3 px-4">
-                          <span
-                            className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase font-mono inline-flex items-center gap-1.5 ${
-                              record.isCurrentlyIn
-                                ? 'bg-emerald-950/80 border border-emerald-500/50 text-emerald-400'
-                                : 'bg-amber-950/80 border border-amber-500/50 text-amber-400'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                record.isCurrentlyIn ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                              }`}
-                            />
-                            <span>{record.status}</span>
-                          </span>
-                        </td>
-
-                        {/* First IN Time */}
-                        <td className="py-3 px-4 font-bold text-white">
-                          {record.firstInTime}
-                        </td>
-
-                        {/* Last OUT Time */}
-                        <td className="py-3 px-4 text-zinc-300">
-                          {record.lastOutTime}
-                        </td>
-
-                        {/* Total Duration */}
-                        <td className="py-3 px-4">
-                          <span className="font-bold text-emerald-400 text-xs">
-                            {record.totalWorkoutDuration}
-                          </span>
-                        </td>
-
-                        {/* Geofence Distance */}
-                        <td className="py-3 px-4 text-zinc-400 text-[11px]">
-                          {record.distanceMeters !== undefined && record.distanceMeters !== null
-                            ? `${record.distanceMeters}m from gym`
-                            : 'On-site'}
-                        </td>
-
-                        {/* Expandable Punches Action */}
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            onClick={() =>
-                              setExpandedUserId(isExpanded ? null : record.userId)
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] font-bold uppercase transition-colors inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <span>{record.totalPunchesCount} Logs</span>
-                            {isExpanded ? (
-                              <ChevronUp className="w-3 h-3" />
-                            ) : (
-                              <ChevronDown className="w-3 h-3" />
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-
-                      {/* Expandable Punch Timeline for this Member */}
-                      {isExpanded && (
-                        <tr className="bg-zinc-950/40">
-                          <td colSpan={8} className="p-4 px-6 border-y border-zinc-800">
-                            <div className="space-y-2">
-                              <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block mb-1">
-                                Sequential Check-in Timeline for {record.name}:
+                          {/* Membership ID & Plan Title */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded bg-zinc-800 text-amber-400 font-bold text-[11px]">
+                                {record.membershipId}
                               </span>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                                {record.punches.map((p, idx) => (
-                                  <div
-                                    key={p.id || idx}
-                                    className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between text-xs"
-                                  >
-                                    <div className="flex items-center gap-2">
-                                      <span
-                                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
-                                          p.punch_type === 'IN'
-                                            ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
-                                            : 'bg-amber-950 text-amber-400 border border-amber-500/40'
-                                        }`}
-                                      >
-                                        CHECK-{p.punch_type}
-                                      </span>
-                                      <span className="text-white font-bold">
-                                        {p.time_formatted}
-                                      </span>
-                                    </div>
-                                    {p.distance_meters !== null && (
-                                      <span className="text-zinc-500 text-[10px]">
-                                        {p.distance_meters}m
-                                      </span>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-sans mt-0.5">
+                              {record.planTitle}
                             </div>
                           </td>
+
+                          {/* Status Badge */}
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase font-mono inline-flex items-center gap-1.5 ${
+                                record.isCurrentlyIn
+                                  ? 'bg-emerald-950/80 border border-emerald-500/50 text-emerald-400'
+                                  : 'bg-amber-950/80 border border-amber-500/50 text-amber-400'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  record.isCurrentlyIn ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                                }`}
+                              />
+                              <span>{record.status}</span>
+                            </span>
+                          </td>
+
+                          {/* First IN Time */}
+                          <td className="py-3 px-4 font-bold text-white">
+                            {record.firstInTime}
+                          </td>
+
+                          {/* Last OUT Time */}
+                          <td className="py-3 px-4 text-zinc-300">
+                            {record.lastOutTime}
+                          </td>
+
+                          {/* Total Duration */}
+                          <td className="py-3 px-4">
+                            <span className="font-bold text-emerald-400 text-xs">
+                              {record.totalWorkoutDuration}
+                            </span>
+                          </td>
+
+                          {/* Geofence Distance */}
+                          <td className="py-3 px-4 text-zinc-400 text-[11px]">
+                            {record.distanceMeters !== undefined && record.distanceMeters !== null
+                              ? `${record.distanceMeters}m from gym`
+                              : 'On-site'}
+                          </td>
+
+                          {/* Expandable Punches Action */}
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              onClick={() => setExpandedId(isExpanded ? null : record.userId)}
+                              className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] font-bold uppercase transition-colors inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>{record.totalPunchesCount} Logs</span>
+                              {isExpanded ? (
+                                <ChevronUp className="w-3 h-3" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3" />
+                              )}
+                            </button>
+                          </td>
                         </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+
+                        {/* Sequential Punch Timeline */}
+                        {isExpanded && (
+                          <tr className="bg-zinc-950/40">
+                            <td colSpan={8} className="p-4 px-6 border-y border-zinc-800">
+                              <div className="space-y-2">
+                                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block mb-1">
+                                  Sequential Check-in Timeline for {record.name}:
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                                  {record.punches.map((p, idx) => (
+                                    <div
+                                      key={p.id || idx}
+                                      className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between text-xs"
+                                    >
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                            p.punch_type === 'IN'
+                                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
+                                              : 'bg-amber-950 text-amber-400 border border-amber-500/40'
+                                          }`}
+                                        >
+                                          CHECK-{p.punch_type}
+                                        </span>
+                                        <span className="text-white font-bold">
+                                          {p.time_formatted}
+                                        </span>
+                                      </div>
+                                      {p.distance_meters !== null && (
+                                        <span className="text-zinc-500 text-[10px]">
+                                          {p.distance_meters}m
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* VIEW 2: STAFF & TRAINERS ATTENDANCE SHEET */}
+      {/* ========================================================= */}
+      {activeTab === 'staff' && (
+        <div className="rounded-2xl bg-zinc-900 border border-zinc-800 overflow-hidden shadow-xl">
+          {loadingSheet ? (
+            <div className="py-20 text-center space-y-3">
+              <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-zinc-400 font-mono">
+                Loading staff attendance sheet for {selectedDate}...
+              </p>
+            </div>
+          ) : filteredStaffList.length === 0 ? (
+            <div className="py-20 px-6 text-center space-y-3">
+              <UserCog className="w-10 h-10 text-zinc-600 mx-auto" />
+              <h3 className="text-base font-bold uppercase text-white">No Staff Attendance Records</h3>
+              <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                {searchQuery
+                  ? `No staff matched "${searchQuery}" on ${formatDisplayDate(selectedDate)}.`
+                  : `No staff punches recorded on ${formatDisplayDate(selectedDate)}.`}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs font-mono">
+                <thead>
+                  <tr className="border-b border-zinc-800 bg-zinc-950/60 text-zinc-400 text-[10px] uppercase tracking-wider">
+                    <th className="py-3.5 px-4 font-bold">Staff Member</th>
+                    <th className="py-3.5 px-4 font-bold">Role &amp; Contact</th>
+                    <th className="py-3.5 px-4 font-bold">Status</th>
+                    <th className="py-3.5 px-4 font-bold">First Check-In</th>
+                    <th className="py-3.5 px-4 font-bold">Last Check-Out</th>
+                    <th className="py-3.5 px-4 font-bold">Total Shift Hours</th>
+                    <th className="py-3.5 px-4 font-bold text-right">Punches</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/60">
+                  {filteredStaffList.map((record) => {
+                    const isExpanded = expandedId === record.staffId;
+                    return (
+                      <React.Fragment key={record.staffId}>
+                        <tr className="hover:bg-zinc-800/40 transition-colors">
+                          {/* Staff Name */}
+                          <td className="py-3 px-4">
+                            <div className="font-sans font-bold text-white text-sm">
+                              {record.name}
+                            </div>
+                            <div className="text-[11px] text-zinc-400">{record.phone || 'N/A'}</div>
+                          </td>
+
+                          {/* Role Badge & Email */}
+                          <td className="py-3 px-4">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono bg-zinc-800 text-amber-400 border border-zinc-700">
+                              {record.role}
+                            </span>
+                            <div className="text-[11px] text-zinc-400 font-sans mt-0.5 truncate max-w-xs">
+                              {record.email}
+                            </div>
+                          </td>
+
+                          {/* Status Badge */}
+                          <td className="py-3 px-4">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase font-mono inline-flex items-center gap-1.5 ${
+                                record.isCurrentlyIn
+                                  ? 'bg-emerald-950/80 border border-emerald-500/50 text-emerald-400'
+                                  : record.status === 'ABSENT'
+                                  ? 'bg-zinc-800/60 border border-zinc-700 text-zinc-500'
+                                  : 'bg-amber-950/80 border border-amber-500/50 text-amber-400'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  record.isCurrentlyIn
+                                    ? 'bg-emerald-400 animate-pulse'
+                                    : record.status === 'ABSENT'
+                                    ? 'bg-zinc-600'
+                                    : 'bg-amber-400'
+                                }`}
+                              />
+                              <span>{record.status}</span>
+                            </span>
+                          </td>
+
+                          {/* First Check-In */}
+                          <td className="py-3 px-4 font-bold text-white">
+                            {record.firstInTime}
+                          </td>
+
+                          {/* Last Check-Out */}
+                          <td className="py-3 px-4 text-zinc-300">
+                            {record.lastOutTime}
+                          </td>
+
+                          {/* Shift Hours */}
+                          <td className="py-3 px-4">
+                            <span className="font-bold text-emerald-400 text-xs">
+                              {record.totalWorkingHours}
+                            </span>
+                          </td>
+
+                          {/* Expandable Punches Action */}
+                          <td className="py-3 px-4 text-right">
+                            {record.totalPunchesCount > 0 ? (
+                              <button
+                                onClick={() => setExpandedId(isExpanded ? null : record.staffId)}
+                                className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] font-bold uppercase transition-colors inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <span>{record.totalPunchesCount} Logs</span>
+                                {isExpanded ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-zinc-600">No punches</span>
+                            )}
+                          </td>
+                        </tr>
+
+                        {/* Sequential Staff Punches Timeline */}
+                        {isExpanded && record.punches?.length > 0 && (
+                          <tr className="bg-zinc-950/40">
+                            <td colSpan={7} className="p-4 px-6 border-y border-zinc-800">
+                              <div className="space-y-2">
+                                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block mb-1">
+                                  Punches Timeline for {record.name} ({record.role}):
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                                  {record.punches.map((p, idx) => (
+                                    <div
+                                      key={p.id || idx}
+                                      className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-between text-xs"
+                                    >
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                            p.punch_type === 'IN'
+                                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
+                                              : 'bg-amber-950 text-amber-400 border border-amber-500/40'
+                                          }`}
+                                        >
+                                          CHECK-{p.punch_type}
+                                        </span>
+                                        <span className="text-white font-bold">
+                                          {p.time_formatted}
+                                        </span>
+                                      </div>
+                                      {p.distance_meters !== null && (
+                                        <span className="text-zinc-500 text-[10px]">
+                                          {p.distance_meters}m
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ========================================================= */}
       {/* MODAL: QR POSTER & GEOFENCE SETTINGS */}
@@ -850,6 +1193,15 @@ export default function AttendanceDashboardPage() {
           onClose={() => setPrintModalOpen(false)}
         />
       )}
+
+      {/* Camera Scanner Modal for Quick Punch */}
+      <CameraScannerModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onPunchSuccess={() => {
+          refreshActiveSheet();
+        }}
+      />
     </div>
   );
 }

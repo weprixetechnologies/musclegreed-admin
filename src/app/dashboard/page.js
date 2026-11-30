@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/lib/api';
@@ -16,83 +16,58 @@ import {
   CheckCircle2,
   Clock,
   Camera,
-  QrCode,
+  RefreshCw,
+  ArrowRight,
   Shield,
+  CreditCard,
+  QrCode,
+  UserCog,
+  AlertCircle,
 } from 'lucide-react';
 
-const stats = [
-  {
-    name: 'Total Members',
-    value: '248',
-    change: '+14% this month',
-    trend: 'up',
-    icon: Users,
-    color: 'from-blue-500/20 to-blue-600/10 text-blue-400 border-blue-500/30',
-  },
-  {
-    name: 'Active Subscriptions',
-    value: '186',
-    change: '75% retention rate',
-    trend: 'up',
-    icon: Activity,
-    color: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30',
-  },
-  {
-    name: 'Monthly Revenue',
-    value: '₹1,48,500',
-    change: '+8.2% vs last month',
-    trend: 'up',
-    icon: IndianRupee,
-    color: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30',
-  },
-  {
-    name: "Today's Check-ins",
-    value: '42',
-    change: 'Peak afternoon hour',
-    trend: 'up',
-    icon: UserCheck,
-    color: 'from-purple-500/20 to-purple-600/10 text-purple-400 border-purple-500/30',
-  },
-];
+const ICON_MAP = {
+  members: Users,
+  subscriptions: Activity,
+  revenue: IndianRupee,
+  checkins: UserCheck,
+};
 
-const recentActivity = [
-  {
-    id: 1,
-    member: 'Rahul Sharma',
-    action: 'Renewed Annual Gold Plan',
-    time: '15 mins ago',
-    status: 'Completed',
-  },
-  {
-    id: 2,
-    member: 'Vikram Mehta',
-    action: 'Checked into Heavy Weights Area',
-    time: '42 mins ago',
-    status: 'Active',
-  },
-  {
-    id: 3,
-    member: 'Ananya Roy',
-    action: 'New Registration (Quarterly)',
-    time: '2 hours ago',
-    status: 'Completed',
-  },
-  {
-    id: 4,
-    member: 'Karan Patel',
-    action: 'Personal Training Session with Coach Sam',
-    time: '3 hours ago',
-    status: 'Completed',
-  },
-];
+const COLOR_MAP = {
+  members: 'from-blue-500/20 to-blue-600/10 text-blue-400 border-blue-500/30 group-hover:border-blue-400/60',
+  subscriptions: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 group-hover:border-amber-400/60',
+  revenue: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-400/60',
+  checkins: 'from-purple-500/20 to-purple-600/10 text-purple-400 border-purple-500/30 group-hover:border-purple-400/60',
+};
 
 export default function DashboardPage() {
   const { admin } = useAuth();
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loadingStats, setLoadingStats] = useState(true);
+  const [statsError, setStatsError] = useState('');
+
   const [myAttendance, setMyAttendance] = useState(null);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [currentDateStr, setCurrentDateStr] = useState('');
 
-  const fetchMyAttendance = async () => {
+  const fetchDashboardStats = useCallback(async () => {
+    setLoadingStats(true);
+    setStatsError('');
+    try {
+      const res = await api.get('/admin/dashboard/stats');
+      if (res.data?.success) {
+        setDashboardData(res.data.data);
+      } else {
+        setStatsError(res.data?.message || 'Failed to load dashboard metrics.');
+      }
+    } catch (err) {
+      console.warn('Could not fetch dashboard metrics:', err);
+      setStatsError(err.response?.data?.message || 'Failed to connect to gym metrics API.');
+    } finally {
+      setLoadingStats(false);
+    }
+  }, []);
+
+  const fetchMyAttendance = useCallback(async () => {
     try {
       const res = await api.get('/attendance/my-status');
       if (res.data?.success) {
@@ -101,7 +76,7 @@ export default function DashboardPage() {
     } catch (e) {
       console.warn('Could not fetch personal attendance:', e);
     }
-  };
+  }, []);
 
   useEffect(() => {
     setCurrentDateStr(
@@ -111,9 +86,47 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (admin) {
+      fetchDashboardStats();
       fetchMyAttendance();
     }
-  }, [admin]);
+  }, [admin, fetchDashboardStats, fetchMyAttendance]);
+
+  const statsList = dashboardData?.stats || [
+    {
+      id: 'members',
+      name: 'Total Members',
+      value: '...',
+      change: 'Loading members...',
+      trend: 'up',
+      href: '/dashboard/members',
+    },
+    {
+      id: 'subscriptions',
+      name: 'Active Subscriptions',
+      value: '...',
+      change: 'Loading subscriptions...',
+      trend: 'up',
+      href: '/dashboard/subscriptions',
+    },
+    {
+      id: 'revenue',
+      name: 'Monthly Revenue',
+      value: '...',
+      change: 'Calculating revenue...',
+      trend: 'up',
+      href: '/dashboard/subscriptions',
+    },
+    {
+      id: 'checkins',
+      name: "Today's Check-ins",
+      value: '...',
+      change: 'Auditing check-ins...',
+      trend: 'up',
+      href: '/dashboard/attendance',
+    },
+  ];
+
+  const recentActivityList = dashboardData?.recentActivity || [];
 
   return (
     <div className="space-y-6">
@@ -133,15 +146,26 @@ export default function DashboardPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-            Here is a snapshot of gym performance, member check-ins, and your attendance.
+            Real-time live gym metrics, member passes, check-in audit, and personal attendance.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 self-start sm:self-auto">
+        <div className="flex items-center gap-3 self-start sm:self-auto flex-wrap">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-400">
             <Calendar className="w-3.5 h-3.5 text-zinc-500" />
             <span>{currentDateStr || 'Today'}</span>
           </div>
+          <button
+            onClick={() => {
+              fetchDashboardStats();
+              fetchMyAttendance();
+            }}
+            disabled={loadingStats}
+            title="Refresh Metrics"
+            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingStats ? 'animate-spin text-amber-400' : ''}`} />
+          </button>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/40 border border-emerald-800/40 text-xs text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
             <span className="font-medium">System Live</span>
@@ -193,84 +217,169 @@ export default function DashboardPage() {
           </button>
           <Link
             href="/dashboard/attendance"
-            className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase transition-colors border border-zinc-700"
+            className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold uppercase transition-colors border border-zinc-700 flex items-center gap-1.5"
           >
-            Attendance Scanner
+            <QrCode className="w-3.5 h-3.5 text-amber-400" />
+            <span>Attendance Sheet</span>
           </Link>
         </div>
       </div>
 
-      {/* Stats Grid */}
+      {statsError && (
+        <div className="p-4 rounded-xl bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{statsError}</span>
+          </div>
+          <button
+            onClick={fetchDashboardStats}
+            className="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold uppercase"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Connected Stats Grid (Clickable Cards with Links) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+        {statsList.map((stat) => {
+          const Icon = ICON_MAP[stat.id] || Users;
+          const colorClasses = COLOR_MAP[stat.id] || COLOR_MAP.members;
+
           return (
-            <div
-              key={stat.name}
-              className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-5 hover:border-zinc-700/80 transition-all hover:shadow-lg hover:shadow-black/40 group"
+            <Link
+              key={stat.id || stat.name}
+              href={stat.href || '/dashboard'}
+              className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-5 hover:border-zinc-700/80 transition-all hover:shadow-xl hover:shadow-black/60 group block relative overflow-hidden"
             >
               <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-medium text-zinc-400">{stat.name}</span>
+                <span className="text-xs font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors">
+                  {stat.name}
+                </span>
                 <div
-                  className={`w-9 h-9 rounded-xl border flex items-center justify-center bg-gradient-to-br ${stat.color} group-hover:scale-105 transition-transform`}
+                  className={`w-9 h-9 rounded-xl border flex items-center justify-center bg-gradient-to-br ${colorClasses} group-hover:scale-110 transition-transform`}
                 >
                   <Icon className="w-4 h-4" />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <h3 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                  {stat.value}
+                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight font-mono">
+                  {loadingStats && !dashboardData ? (
+                    <span className="inline-block w-16 h-7 bg-zinc-800/80 rounded animate-pulse" />
+                  ) : (
+                    stat.value
+                  )}
                 </h3>
-                <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-medium">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                  <span>{stat.change}</span>
+                <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-medium">
+                    <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{stat.change}</span>
+                  </div>
+                  <div className="text-zinc-500 group-hover:text-amber-400 transition-colors flex items-center text-[10px] font-bold uppercase gap-0.5">
+                    <span>View</span>
+                    <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
                 </div>
               </div>
-            </div>
+            </Link>
           );
         })}
       </div>
 
       {/* Main Content Sections: Activity & Quick Info */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Recent Activity Table */}
+        {/* Real Live Gym Activity Table */}
         <div className="lg:col-span-2 bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-6">
           <div className="flex items-center justify-between mb-5">
             <div>
               <h2 className="text-base font-semibold text-white">Live Gym Activity</h2>
               <p className="text-xs text-zinc-400">Recent check-ins and membership transactions</p>
             </div>
-            <span className="text-xs font-medium text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg">
-              Real-time
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+                <span>Live Feed</span>
+              </span>
+            </div>
           </div>
 
-          <div className="divide-y divide-zinc-800/80">
-            {recentActivity.map((activity) => (
-              <div key={activity.id} className="py-3.5 flex items-center justify-between gap-4">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-xs font-semibold text-zinc-300 shrink-0">
-                    {activity.member.charAt(0)}
+          {loadingStats && !dashboardData ? (
+            <div className="py-12 text-center space-y-2">
+              <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs text-zinc-500 font-mono">Fetching latest gym transactions...</p>
+            </div>
+          ) : recentActivityList.length === 0 ? (
+            <div className="py-12 text-center text-zinc-500 text-xs font-mono space-y-2">
+              <Clock className="w-8 h-8 mx-auto text-zinc-600" />
+              <p>No recent member check-ins or orders recorded yet.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-zinc-800/80">
+              {recentActivityList.map((activity) => (
+                <div key={activity.id} className="py-3.5 flex items-center justify-between gap-4">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div
+                      className={`w-8 h-8 rounded-lg border flex items-center justify-center text-xs font-semibold shrink-0 ${
+                        activity.type === 'subscription'
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                          : activity.type === 'staff_attendance'
+                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/30'
+                          : 'bg-blue-500/10 text-blue-400 border-blue-500/30'
+                      }`}
+                    >
+                      {activity.type === 'subscription' ? (
+                        <CreditCard className="w-4 h-4" />
+                      ) : activity.type === 'staff_attendance' ? (
+                        <UserCog className="w-4 h-4" />
+                      ) : (
+                        <Users className="w-4 h-4" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">{activity.member}</p>
+                      <p className="text-xs text-zinc-400 truncate">{activity.action}</p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-white truncate">{activity.member}</p>
-                    <p className="text-xs text-zinc-400 truncate">{activity.action}</p>
-                  </div>
-                </div>
 
-                <div className="flex items-center gap-3 shrink-0 text-right">
-                  <div className="hidden sm:flex items-center gap-1 text-[11px] text-zinc-500">
-                    <Clock className="w-3 h-3" />
-                    <span>{activity.time}</span>
+                  <div className="flex items-center gap-3 shrink-0 text-right">
+                    <div className="hidden sm:flex items-center gap-1 text-[11px] text-zinc-500 font-mono">
+                      <Clock className="w-3 h-3" />
+                      <span>{activity.time}</span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-medium px-2 py-0.5 rounded-md flex items-center gap-1 ${
+                        activity.status === 'Completed' || activity.status === 'Approved'
+                          ? 'text-emerald-400 bg-emerald-950/40 border border-emerald-800/40'
+                          : activity.status === 'Active'
+                          ? 'text-blue-400 bg-blue-950/40 border border-blue-800/40'
+                          : 'text-amber-400 bg-amber-950/40 border border-amber-800/40'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>{activity.status}</span>
+                    </span>
                   </div>
-                  <span className="text-[11px] font-medium text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-2 py-0.5 rounded-md flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>{activity.status}</span>
-                  </span>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          )}
+
+          <div className="pt-4 mt-3 border-t border-zinc-800 flex items-center justify-between text-xs">
+            <Link
+              href="/dashboard/subscriptions"
+              className="text-amber-400 hover:text-amber-300 font-bold uppercase transition-colors flex items-center gap-1"
+            >
+              <span>Review Subscription Orders</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
+            <Link
+              href="/dashboard/attendance"
+              className="text-zinc-400 hover:text-white transition-colors flex items-center gap-1"
+            >
+              <span>View Full Attendance Sheet</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
           </div>
         </div>
 
@@ -281,10 +390,10 @@ export default function DashboardPage() {
             <p className="text-xs text-zinc-400 mb-5">Current authentication and session status</p>
 
             <div className="space-y-3.5">
-              <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-xs space-y-1.5">
+              <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-xs space-y-1.5 font-mono">
                 <div className="flex justify-between text-zinc-400">
                   <span>Logged in as</span>
-                  <span className="font-semibold text-white">{admin?.email}</span>
+                  <span className="font-semibold text-white truncate max-w-[150px]">{admin?.email}</span>
                 </div>
                 <div className="flex justify-between text-zinc-400">
                   <span>Role Access</span>
@@ -294,21 +403,47 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex justify-between text-zinc-400">
                   <span>Token Strategy</span>
-                  <span className="text-emerald-400 font-medium">JWT In-Memory + HttpOnly Cookie</span>
+                  <span className="text-emerald-400 font-medium">JWT In-Memory + Rotation</span>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-xs space-y-2">
-                <p className="text-zinc-400 leading-relaxed">
-                  Tokens auto-refresh smoothly in the background when making API requests. Refresh token rotation is active in MySQL.
+                <div className="flex items-center gap-2 text-zinc-300 font-semibold mb-1">
+                  <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Gym Facility Protection</span>
+                </div>
+                <p className="text-zinc-400 leading-relaxed text-[11px]">
+                  All member &amp; staff punches enforce GPS geofence validation and dynamic QR rotation.
                 </p>
               </div>
+
+              {dashboardData?.summary && (
+                <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-xs space-y-2">
+                  <span className="text-[10px] uppercase font-bold text-zinc-500 font-mono block">
+                    Fast Pass Overview
+                  </span>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                    <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
+                      <span className="text-zinc-500 block text-[10px]">Active Passes</span>
+                      <strong className="text-emerald-400 text-sm">
+                        {dashboardData.summary.activeSubscriptions}
+                      </strong>
+                    </div>
+                    <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
+                      <span className="text-zinc-500 block text-[10px]">Pending Review</span>
+                      <strong className="text-amber-400 text-sm">
+                        {dashboardData.summary.pendingSubscriptions}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="mt-6 pt-4 border-t border-zinc-800 text-center">
-            <span className="text-[11px] text-zinc-500">
-              MuscleGreed Gym Admin v1.0.0
+            <span className="text-[11px] text-zinc-500 font-mono">
+              MuscleGreed Gym Operations v1.0.0
             </span>
           </div>
         </div>
@@ -317,7 +452,10 @@ export default function DashboardPage() {
       <CameraScannerModal
         isOpen={cameraModalOpen}
         onClose={() => setCameraModalOpen(false)}
-        onPunchSuccess={() => fetchMyAttendance()}
+        onPunchSuccess={() => {
+          fetchMyAttendance();
+          fetchDashboardStats();
+        }}
       />
     </div>
   );

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
+import { convertImageToAvifOrWebp } from '@/lib/imageConverter';
 import {
   Dumbbell,
   Plus,
@@ -9,6 +10,7 @@ import {
   Save,
   RotateCcw,
   Upload,
+  Loader2,
   CheckCircle2,
   AlertCircle,
   Sparkles,
@@ -27,6 +29,7 @@ export default function ServicesManagementPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingIdx, setUploadingIdx] = useState(null);
+  const [uploadPhase, setUploadPhase] = useState(null); // 'converting' | 'uploading' | null
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [expandedId, setExpandedId] = useState(null);
@@ -93,14 +96,24 @@ export default function ServicesManagementPage() {
     }
   };
 
-  // Upload image to BunnyCDN
+  // Upload image to BunnyCDN with AVIF/WebP conversion and multi-stage UX
   const handleImageUpload = async (file, sIdx) => {
     if (!file) return;
     setUploadingIdx(sIdx);
-    const formData = new FormData();
-    formData.append('file', file);
+    setUploadPhase('converting');
 
     try {
+      // 1. Convert image to AVIF (fallback WebP)
+      let fileToUpload = file;
+      if (file.type && file.type.startsWith('image/')) {
+        fileToUpload = await convertImageToAvifOrWebp(file);
+      }
+
+      // 2. Upload converted file
+      setUploadPhase('uploading');
+      const formData = new FormData();
+      formData.append('file', fileToUpload);
+
       const res = await api.post('/admin/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -114,6 +127,7 @@ export default function ServicesManagementPage() {
       alert('Failed to upload image to BunnyCDN.');
     } finally {
       setUploadingIdx(null);
+      setUploadPhase(null);
     }
   };
 
@@ -444,8 +458,17 @@ export default function ServicesManagementPage() {
 
                         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                           <label className="px-3.5 py-1.5 rounded-xl bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 transition-colors flex items-center gap-1.5 shadow-md">
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>{uploadingIdx === sIdx ? 'Uploading...' : 'Upload Image'}</span>
+                            {uploadingIdx === sIdx ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>{uploadPhase === 'converting' ? 'Converting Image...' : 'Uploading Image...'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>Upload Image</span>
+                              </>
+                            )}
                             <input
                               type="file"
                               accept="image/*"

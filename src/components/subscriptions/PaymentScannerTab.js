@@ -2,9 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
+import { convertImageToAvifOrWebp } from '@/lib/imageConverter';
 import {
   QrCode,
   Upload,
+  Loader2,
   Save,
   CheckCircle2,
   AlertCircle,
@@ -22,6 +24,7 @@ export default function PaymentScannerTab() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadPhase, setUploadPhase] = useState(null); // 'converting' | 'uploading' | null
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState('');
 
@@ -54,11 +57,21 @@ export default function PaymentScannerTab() {
     if (!file) return;
 
     setUploading(true);
+    setUploadPhase('converting');
     setError('');
-    const formData = new FormData();
-    formData.append('file', file);
 
     try {
+      // 1. Convert image to AVIF (fallback WebP)
+      let fileToUpload = file;
+      if (file.type && file.type.startsWith('image/')) {
+        fileToUpload = await convertImageToAvifOrWebp(file);
+      }
+
+      // 2. Upload converted file
+      setUploadPhase('uploading');
+      const formData = new FormData();
+      formData.append('file', fileToUpload);
+
       const res = await api.post('/admin/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -69,6 +82,7 @@ export default function PaymentScannerTab() {
       setError(err.response?.data?.message || 'Failed to upload QR scanner image.');
     } finally {
       setUploading(false);
+      setUploadPhase(null);
     }
   };
 
@@ -171,8 +185,17 @@ export default function PaymentScannerTab() {
                 disabled={uploading}
               />
               <span className="inline-flex items-center gap-2">
-                <Upload className="w-4 h-4" />
-                <span>{uploading ? 'Uploading Image...' : 'Upload New Scanner Image'}</span>
+                {uploading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                    <span>{uploadPhase === 'converting' ? 'Converting Image...' : 'Uploading Image...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" />
+                    <span>Upload New Scanner Image</span>
+                  </>
+                )}
               </span>
             </label>
             <p className="text-[11px] text-zinc-500 text-center mt-1.5">

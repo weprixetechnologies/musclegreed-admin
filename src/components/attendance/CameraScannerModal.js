@@ -242,10 +242,10 @@ export default function CameraScannerModal({ isOpen, onClose, onPunchSuccess }) 
                   PUNCH {punchResult.punchType} RECORDED
                 </span>
                 <h4 className="text-lg font-bold text-white mt-1">
-                  {punchResult.staffName}
+                  {punchResult.staffName || punchResult.memberName || 'Athlete / Staff Member'}
                 </h4>
                 <p className="text-xs text-zinc-400 capitalize">
-                  {punchResult.staffRole} &bull; {punchResult.punchTimeFormatted}
+                  {punchResult.staffRole || (punchResult.userType === 'member' ? 'Member Athlete' : 'Staff')} &bull; {punchResult.punchTimeFormatted}
                 </p>
               </div>
 

@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
+import { convertImageToAvifOrWebp } from '@/lib/imageConverter';
 import {
   Save,
   RotateCcw,
   Upload,
+  Loader2,
   Plus,
   Trash2,
   CheckCircle2,
@@ -31,6 +33,7 @@ export default function HomepageCustomisePage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [activeTab, setActiveTab] = useState('hero');
+  const [uploadState, setUploadState] = useState({ key: null, phase: null }); // phase: 'converting' | 'uploading' | null
 
   // Fetch current config on mount
   useEffect(() => {
@@ -91,13 +94,24 @@ export default function HomepageCustomisePage() {
     }
   };
 
-  // Helper for uploading single media file
-  const handleFileUpload = async (file, onUploaded) => {
+  // Helper for uploading single media file with AVIF/WebP conversion & status
+  const handleFileUpload = async (file, onUploaded, uploadKey = 'default') => {
     if (!file) return;
-    const formData = new FormData();
-    formData.append('file', file);
+
+    setUploadState({ key: uploadKey, phase: 'converting' });
 
     try {
+      // 1. Convert image to AVIF (fallback WebP) on client before upload
+      let fileToUpload = file;
+      if (file.type && file.type.startsWith('image/')) {
+        fileToUpload = await convertImageToAvifOrWebp(file);
+      }
+
+      // 2. Upload converted file
+      setUploadState({ key: uploadKey, phase: 'uploading' });
+      const formData = new FormData();
+      formData.append('file', fileToUpload);
+
       const res = await api.post('/admin/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -106,7 +120,27 @@ export default function HomepageCustomisePage() {
       }
     } catch (err) {
       alert(err.response?.data?.message || 'File upload failed. Please try again.');
+    } finally {
+      setUploadState({ key: null, phase: null });
     }
+  };
+
+  const renderUploadBtnContent = (uploadKey, defaultLabel, iconClass = 'w-3.5 h-3.5') => {
+    const isThisUploading = uploadState.key === uploadKey;
+    if (isThisUploading) {
+      return (
+        <>
+          <Loader2 className={`${iconClass} animate-spin`} />
+          <span>{uploadState.phase === 'converting' ? 'Converting Image...' : 'Uploading Image...'}</span>
+        </>
+      );
+    }
+    return (
+      <>
+        <Upload className={iconClass} />
+        <span>{defaultLabel}</span>
+      </>
+    );
   };
 
   if (loading) {
@@ -261,16 +295,17 @@ export default function HomepageCustomisePage() {
                     <span className="text-xs text-zinc-600">No desktop image selected</span>
                   )}
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 transition-colors flex items-center gap-1.5">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Upload to BunnyCDN</span>
+                    <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 transition-colors flex items-center gap-1.5 shadow-md">
+                      {renderUploadBtnContent('hero-bgDesktop', 'Upload to BunnyCDN')}
                       <input
                         type="file"
                         accept="image/*"
+                        disabled={uploadState.key === 'hero-bgDesktop'}
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e.target.files[0], (url) =>
-                            setData({ ...data, hero: { ...data.hero, bgDesktop: url } })
+                            setData({ ...data, hero: { ...data.hero, bgDesktop: url } }),
+                            'hero-bgDesktop'
                           )
                         }
                       />
@@ -304,16 +339,17 @@ export default function HomepageCustomisePage() {
                     <span className="text-xs text-zinc-600">No mobile image selected</span>
                   )}
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                    <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 transition-colors flex items-center gap-1.5">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Upload to BunnyCDN</span>
+                    <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 transition-colors flex items-center gap-1.5 shadow-md">
+                      {renderUploadBtnContent('hero-bgMobile', 'Upload to BunnyCDN')}
                       <input
                         type="file"
                         accept="image/*"
+                        disabled={uploadState.key === 'hero-bgMobile'}
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e.target.files[0], (url) =>
-                            setData({ ...data, hero: { ...data.hero, bgMobile: url } })
+                            setData({ ...data, hero: { ...data.hero, bgMobile: url } }),
+                            'hero-bgMobile'
                           )
                         }
                       />
@@ -499,18 +535,18 @@ export default function HomepageCustomisePage() {
                   <div className="flex-1 min-w-0">
                     <label className="text-[11px] text-zinc-400 block mb-1">Avatar #{idx + 1}</label>
                     <label className="px-2 py-1 rounded bg-zinc-800 text-zinc-300 text-[10px] cursor-pointer hover:bg-zinc-700 inline-flex items-center gap-1">
-                      <Upload className="w-3 h-3" />
-                      <span>Upload</span>
+                      {renderUploadBtnContent(`hero-avatar-${idx}`, 'Upload', 'w-3 h-3')}
                       <input
                         type="file"
                         accept="image/*"
+                        disabled={uploadState.key === `hero-avatar-${idx}`}
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e.target.files[0], (url) => {
                             const updated = [...(data.hero?.reviewAvatars || [])];
                             updated[idx] = url;
                             setData({ ...data, hero: { ...data.hero, reviewAvatars: updated } });
-                          })
+                          }, `hero-avatar-${idx}`)
                         }
                       />
                     </label>
@@ -566,19 +602,19 @@ export default function HomepageCustomisePage() {
                   <div className="relative aspect-[4/3] rounded-lg overflow-hidden bg-zinc-900 border border-zinc-800 group">
                     <img src={tile.src} alt={tile.alt} className="w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 flex items-center gap-1.5">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Upload New Image</span>
+                      <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 flex items-center gap-1.5 shadow-md">
+                        {renderUploadBtnContent(`hero-tile-${idx}`, 'Upload New Image')}
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadState.key === `hero-tile-${idx}`}
                           className="hidden"
                           onChange={(e) =>
                             handleFileUpload(e.target.files[0], (url) => {
                               const updated = [...(data.hero?.scrollingTiles || [])];
                               updated[idx] = { ...updated[idx], src: url };
                               setData({ ...data, hero: { ...data.hero, scrollingTiles: updated } });
-                            })
+                            }, `hero-tile-${idx}`)
                           }
                         />
                       </label>
@@ -657,19 +693,19 @@ export default function HomepageCustomisePage() {
                 <div className="relative aspect-[3/4] rounded-lg overflow-hidden bg-zinc-900 border border-zinc-800 group">
                   <img src={service.imageSrc} alt={service.title} className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 flex items-center gap-1.5">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Upload Card Image</span>
+                    <label className="px-3 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 flex items-center gap-1.5 shadow-md">
+                      {renderUploadBtnContent(`service-card-${idx}`, 'Upload Card Image')}
                       <input
                         type="file"
                         accept="image/*"
+                        disabled={uploadState.key === `service-card-${idx}`}
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e.target.files[0], (url) => {
                             const updated = [...(data.services || [])];
                             updated[idx] = { ...updated[idx], imageSrc: url };
                             setData({ ...data, services: updated });
-                          })
+                          }, `service-card-${idx}`)
                         }
                       />
                     </label>
@@ -1088,18 +1124,18 @@ export default function HomepageCustomisePage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <label className="px-2 py-1 rounded bg-zinc-800 text-zinc-300 text-[10px] cursor-pointer hover:bg-zinc-700 inline-flex items-center gap-1">
-                      <Upload className="w-3 h-3" />
-                      <span>Upload Avatar</span>
+                      {renderUploadBtnContent(`testimonial-avatar-${idx}`, 'Upload Avatar', 'w-3 h-3')}
                       <input
                         type="file"
                         accept="image/*"
+                        disabled={uploadState.key === `testimonial-avatar-${idx}`}
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e.target.files[0], (url) => {
                             const updated = [...(data.testimonials || [])];
                             updated[idx] = { ...updated[idx], avatar: url };
                             setData({ ...data, testimonials: updated });
-                          })
+                          }, `testimonial-avatar-${idx}`)
                         }
                       />
                     </label>
@@ -1228,37 +1264,37 @@ export default function HomepageCustomisePage() {
                   )}
 
                   <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2">
-                    <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 flex items-center gap-1.5">
-                      <Upload className="w-3 h-3" />
-                      <span>Upload {item.type === 'video' ? 'Video' : 'Image'}</span>
+                    <label className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-zinc-950 text-xs font-semibold cursor-pointer hover:bg-amber-400 flex items-center gap-1.5 shadow-md">
+                      {renderUploadBtnContent(`culture-media-${idx}`, `Upload ${item.type === 'video' ? 'Video' : 'Image'}`, 'w-3 h-3')}
                       <input
                         type="file"
                         accept={item.type === 'video' ? 'video/mp4,video/webm' : 'image/*'}
+                        disabled={uploadState.key === `culture-media-${idx}`}
                         className="hidden"
                         onChange={(e) =>
                           handleFileUpload(e.target.files[0], (url) => {
                             const updated = [...(data.culture || [])];
                             updated[idx] = { ...updated[idx], src: url };
                             setData({ ...data, culture: updated });
-                          })
+                          }, `culture-media-${idx}`)
                         }
                       />
                     </label>
 
                     {item.type === 'video' && (
-                      <label className="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 text-[10px] cursor-pointer hover:bg-zinc-700 flex items-center gap-1">
-                        <Upload className="w-3 h-3" />
-                        <span>Upload Poster</span>
+                      <label className="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 text-[10px] cursor-pointer hover:bg-zinc-700 flex items-center gap-1 shadow-md">
+                        {renderUploadBtnContent(`culture-poster-${idx}`, 'Upload Poster', 'w-3 h-3')}
                         <input
                           type="file"
                           accept="image/*"
+                          disabled={uploadState.key === `culture-poster-${idx}`}
                           className="hidden"
                           onChange={(e) =>
                             handleFileUpload(e.target.files[0], (url) => {
                               const updated = [...(data.culture || [])];
                               updated[idx] = { ...updated[idx], poster: url };
                               setData({ ...data, culture: updated });
-                            })
+                            }, `culture-poster-${idx}`)
                           }
                         />
                       </label>

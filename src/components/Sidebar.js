@@ -167,7 +167,7 @@ export default function Sidebar() {
           Live Sites
         </div>
         <a
-          href="http://localhost:3000"
+          href="https://adminmuscle.weprixe.in"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/40 transition-colors"
