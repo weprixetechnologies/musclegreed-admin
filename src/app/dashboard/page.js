@@ -30,9 +30,10 @@ const ICON_MAP = {
   subscriptions: Activity,
   revenue: IndianRupee,
   checkins: UserCheck,
-  athletes: Users,
-  staff_on_duty: UserCog,
-  punches: QrCode,
+  my_status: Shield,
+  my_hours: Clock,
+  my_days: Calendar,
+  my_punches: QrCode,
 };
 
 const COLOR_MAP = {
@@ -40,9 +41,10 @@ const COLOR_MAP = {
   subscriptions: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 group-hover:border-amber-400/60',
   revenue: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-400/60',
   checkins: 'from-purple-500/20 to-purple-600/10 text-purple-400 border-purple-500/30 group-hover:border-purple-400/60',
-  athletes: 'from-blue-500/20 to-blue-600/10 text-blue-400 border-blue-500/30 group-hover:border-blue-400/60',
-  staff_on_duty: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 group-hover:border-amber-400/60',
-  punches: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-400/60',
+  my_status: 'from-emerald-500/20 to-emerald-600/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-400/60',
+  my_hours: 'from-amber-500/20 to-amber-600/10 text-amber-400 border-amber-500/30 group-hover:border-amber-400/60',
+  my_days: 'from-blue-500/20 to-blue-600/10 text-blue-400 border-blue-500/30 group-hover:border-blue-400/60',
+  my_punches: 'from-purple-500/20 to-purple-600/10 text-purple-400 border-purple-500/30 group-hover:border-purple-400/60',
 };
 
 export default function DashboardPage() {
@@ -102,34 +104,34 @@ export default function DashboardPage() {
 
   const fallbackTrainerStats = [
     {
-      id: 'checkins',
-      name: "Today's Floor Check-ins",
+      id: 'my_status',
+      name: 'My Shift Status',
       value: '...',
-      change: 'Auditing check-ins...',
+      change: 'Checking today...',
       trend: 'up',
       href: '/dashboard/attendance',
     },
     {
-      id: 'athletes',
-      name: 'Athletes Present Today',
+      id: 'my_hours',
+      name: 'Hours Worked Today',
       value: '...',
-      change: 'Loading athletes...',
+      change: 'Calculating hours...',
       trend: 'up',
       href: '/dashboard/attendance',
     },
     {
-      id: 'staff_on_duty',
-      name: 'Staff & Trainers on Duty',
+      id: 'my_days',
+      name: 'Days Present (Month)',
       value: '...',
-      change: 'Loading shift presence...',
+      change: 'Loading attendance...',
       trend: 'up',
       href: '/dashboard/attendance',
     },
     {
-      id: 'punches',
-      name: 'Total Facility Punches',
+      id: 'my_punches',
+      name: 'My Punches (Month)',
       value: '...',
-      change: 'Auditing punches...',
+      change: 'Loading punches...',
       trend: 'up',
       href: '/dashboard/attendance',
     },
@@ -172,12 +174,12 @@ export default function DashboardPage() {
 
   const rawStats = dashboardData?.stats || (isTrainer ? fallbackTrainerStats : fallbackAdminStats);
   const statsList = isTrainer
-    ? rawStats.filter((s) => s.id !== 'revenue' && s.id !== 'members' && s.id !== 'subscriptions')
+    ? rawStats.filter((s) => ['my_status', 'my_hours', 'my_days', 'my_punches'].includes(s.id))
     : rawStats;
 
   const rawActivity = dashboardData?.recentActivity || [];
   const recentActivityList = isTrainer
-    ? rawActivity.filter((a) => a.type !== 'subscription')
+    ? rawActivity.filter((a) => a.type === 'staff_attendance')
     : rawActivity;
 
   return (
@@ -199,7 +201,7 @@ export default function DashboardPage() {
           </div>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1">
             {isTrainer
-              ? 'Real-time floor check-ins, athlete attendance, and personal shift tracking.'
+              ? 'Your personal shift status, attendance punches, and working hours.'
               : 'Real-time live gym metrics, member passes, check-in audit, and personal attendance.'}
           </p>
         </div>
@@ -348,11 +350,11 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between mb-5">
             <div>
               <h2 className="text-base font-semibold text-white">
-                {isTrainer ? "Today's Floor Activity" : 'Live Gym Activity'}
+                {isTrainer ? 'My Recent Punches' : 'Live Gym Activity'}
               </h2>
               <p className="text-xs text-zinc-400">
                 {isTrainer
-                  ? 'Recent athlete and staff attendance check-ins'
+                  ? 'Your personal clock-in and clock-out history'
                   : 'Recent check-ins and membership transactions'}
               </p>
             </div>
@@ -376,7 +378,7 @@ export default function DashboardPage() {
               <Clock className="w-8 h-8 mx-auto text-zinc-600" />
               <p>
                 {isTrainer
-                  ? 'No athlete check-ins recorded yet today.'
+                  ? 'You have not recorded any attendance punches yet.'
                   : 'No recent member check-ins or orders recorded yet.'}
               </p>
             </div>
@@ -507,20 +509,20 @@ export default function DashboardPage() {
               {dashboardData?.summary && (
                 <div className="p-3.5 rounded-xl bg-zinc-950/60 border border-zinc-800 text-xs space-y-2">
                   <span className="text-[10px] uppercase font-bold text-zinc-500 font-mono block">
-                    {isTrainer ? 'Floor Presence Today' : 'Fast Pass Overview'}
+                    {isTrainer ? 'My Monthly Summary' : 'Fast Pass Overview'}
                   </span>
                   {isTrainer ? (
                     <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                       <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
-                        <span className="text-zinc-500 block text-[10px]">Athletes Today</span>
+                        <span className="text-zinc-500 block text-[10px]">Days Present</span>
                         <strong className="text-emerald-400 text-sm">
-                          {dashboardData.summary.memberCheckinsToday ?? 0}
+                          {dashboardData.summary.daysPresentThisMonth ?? 0}
                         </strong>
                       </div>
                       <div className="bg-zinc-900 p-2 rounded-lg border border-zinc-800/80">
-                        <span className="text-zinc-500 block text-[10px]">Staff on Duty</span>
+                        <span className="text-zinc-500 block text-[10px]">Month Punches</span>
                         <strong className="text-amber-400 text-sm">
-                          {dashboardData.summary.staffCheckinsToday ?? 0}
+                          {dashboardData.summary.punchesThisMonth ?? 0}
                         </strong>
                       </div>
                     </div>

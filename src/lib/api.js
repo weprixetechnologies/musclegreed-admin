@@ -81,11 +81,13 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
-    // Do not attempt refresh on login, refresh-token, or logout endpoints
+    // Do not attempt refresh on login, refresh-token, logout, or inline-credential punch endpoints
     const isAuthEndpoint =
       originalRequest?.url?.includes('/admin/login') ||
       originalRequest?.url?.includes('/admin/refresh-token') ||
-      originalRequest?.url?.includes('/admin/logout');
+      originalRequest?.url?.includes('/admin/logout') ||
+      originalRequest?.url?.includes('/attendance/punch') ||
+      Boolean(originalRequest?._skipAuthRedirect);
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       if (isRefreshing) {

@@ -107,6 +107,7 @@ export default function AttendanceDashboardPage() {
   const [coordPasteInput, setCoordPasteInput] = useState('');
 
   const isAdminOrSuper = ['superadmin', 'admin'].includes(admin?.role?.toLowerCase());
+  const isTrainer = admin?.role?.toLowerCase() === 'trainer';
 
   const fetchMemberAttendanceSheet = useCallback(async (date) => {
     setLoadingSheet(true);
@@ -152,17 +153,23 @@ export default function AttendanceDashboardPage() {
       const today = getLocalDateString();
       setTodayDate(today);
       setSelectedDate(today);
-      if (activeTab === 'members') {
+      if (isTrainer) {
+        if (activeTab !== 'staff') {
+          setActiveTab('staff');
+          return;
+        }
+        fetchStaffAttendanceSheet(today);
+      } else if (activeTab === 'members') {
         fetchMemberAttendanceSheet(today);
       } else {
         fetchStaffAttendanceSheet(today);
       }
     }
-  }, [admin, activeTab, fetchMemberAttendanceSheet, fetchStaffAttendanceSheet]);
+  }, [admin, isTrainer, activeTab, fetchMemberAttendanceSheet, fetchStaffAttendanceSheet]);
 
   const refreshActiveSheet = () => {
     const target = selectedDate || todayDate || getLocalDateString();
-    if (activeTab === 'members') {
+    if (!isTrainer && activeTab === 'members') {
       fetchMemberAttendanceSheet(target);
     } else {
       fetchStaffAttendanceSheet(target);
@@ -442,15 +449,17 @@ export default function AttendanceDashboardPage() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 border border-amber-500/30 text-amber-400 font-mono">
-              DAILY FACILITY ATTENDANCE
+              {isTrainer ? 'MY PERSONAL ATTENDANCE' : 'DAILY FACILITY ATTENDANCE'}
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white flex items-center gap-2.5">
             <Users className="w-7 h-7 text-amber-400" />
-            <span>ATTENDANCE &amp; CHECK-IN AUDIT</span>
+            <span>{isTrainer ? 'MY SHIFT LOGS' : 'ATTENDANCE & CHECK-IN AUDIT'}</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Live check-in audit, facility occupancy, and workout hours on{' '}
+            {isTrainer
+              ? 'Your personal shift check-ins and worked hours on '
+              : 'Live check-in audit, facility occupancy, and workout hours on '}
             <strong className="text-white">{formatDisplayDate(selectedDate)}</strong>.
           </p>
         </div>
@@ -521,45 +530,49 @@ export default function AttendanceDashboardPage() {
       </div>
 
       {/* ========================================================= */}
-      {/* PRIMARY TAB SELECTOR: MEMBERS VS STAFF */}
+      {/* PRIMARY TAB SELECTOR: MEMBERS VS STAFF (Hidden for Trainers) */}
       {/* ========================================================= */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 w-fit">
-        <button
-          onClick={() => {
-            setActiveTab('members');
-            setStatusFilter('ALL');
-            setExpandedId(null);
-          }}
-          className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'members'
-              ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
-              : 'text-zinc-400 hover:text-white'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Member Athletes ({memberAttendance.length})</span>
-        </button>
+      {!isTrainer && (
+        <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 w-fit">
+          <button
+            onClick={() => {
+              setActiveTab('members');
+              setStatusFilter('ALL');
+              setExpandedId(null);
+            }}
+            className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'members'
+                ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            <span>Member Athletes ({memberAttendance.length})</span>
+          </button>
 
-        <button
-          onClick={() => {
-            setActiveTab('staff');
-            setStatusFilter('ALL');
-            setExpandedId(null);
-          }}
-          className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'staff'
-              ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
-              : 'text-zinc-400 hover:text-white'
-          }`}
-        >
-          <UserCog className="w-4 h-4" />
-          <span>Staff &amp; Trainers ({staffAttendance.length})</span>
-        </button>
-      </div>
+          <button
+            onClick={() => {
+              setActiveTab('staff');
+              setStatusFilter('ALL');
+              setExpandedId(null);
+            }}
+            className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'staff'
+                ? 'bg-amber-500 text-zinc-950 font-black shadow-md'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <UserCog className="w-4 h-4" />
+            <span>Staff &amp; Trainers ({staffAttendance.length})</span>
+          </button>
+        </div>
+      )}
 
       {/* ========================================================= */}
-      {/* KPI METRICS OVERVIEW (DYNAMIC FOR ACTIVE TAB) */}
+      {/* KPI METRICS OVERVIEW & FILTERS (Hidden for Trainers) */}
       {/* ========================================================= */}
+      {!isTrainer && (
+      <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Metric */}
         <button
@@ -730,6 +743,8 @@ export default function AttendanceDashboardPage() {
           )}
         </div>
       </div>
+      </>
+      )}
 
       {/* Error Feedback */}
       {errorMsg && (
