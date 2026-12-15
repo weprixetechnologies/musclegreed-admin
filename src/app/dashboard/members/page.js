@@ -21,7 +21,9 @@ import {
   CheckCircle2,
   Ban,
   Layers,
+  FileSpreadsheet,
 } from 'lucide-react';
+import MemberImportModal from '@/components/members/MemberImportModal';
 
 export default function MembersPage() {
   const { admin } = useAuth();
@@ -33,6 +35,7 @@ export default function MembersPage() {
   const [expandedMemberId, setExpandedMemberId] = useState(null);
   const [copiedId, setCopiedId] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   useEffect(() => {
     if (admin) {
@@ -135,14 +138,24 @@ export default function MembersPage() {
           </p>
         </div>
 
-        <button
-          onClick={fetchMembers}
-          disabled={loading}
-          className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-zinc-200 bg-zinc-900 border border-zinc-800 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
-        >
-          <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh List</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <button
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black uppercase text-zinc-950 bg-amber-500 hover:bg-amber-400 transition-colors cursor-pointer shadow-md shadow-amber-500/10"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>XLSX Formatter &amp; Import</span>
+          </button>
+
+          <button
+            onClick={fetchMembers}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-zinc-200 bg-zinc-900 border border-zinc-800 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh List</span>
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -411,6 +424,12 @@ export default function MembersPage() {
           </table>
         </div>
       </div>
+
+      <MemberImportModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImported={fetchMembers}
+      />
     </div>
   );
 }

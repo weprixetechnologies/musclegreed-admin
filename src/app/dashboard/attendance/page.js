@@ -173,12 +173,13 @@ export default function AttendanceDashboardPage() {
     try {
       const res = await api.get('/attendance/qr-settings');
       if (res.data?.success) {
-        setQrSettings(res.data.data);
-        setGeoLat(res.data.data.geofenceLatitude || '');
-        setGeoLng(res.data.data.geofenceLongitude || '');
-        setGeoRadius(res.data.data.geofenceRadiusMeters || 100);
-        setGeoEnabled(res.data.data.isGeofenceEnabled);
-        setGeoLocationName(res.data.data.locationName || 'MuscleGreed Main Facility');
+        const data = res.data.data;
+        setQrSettings(data);
+        setGeoLat(data.geofenceLatitude ?? '');
+        setGeoLng(data.geofenceLongitude ?? '');
+        setGeoRadius(data.geofenceRadiusMeters ?? 100);
+        setGeoEnabled(Boolean(data.isGeofenceEnabled));
+        setGeoLocationName(data.locationName || 'MuscleGreed Main Facility');
       }
     } catch (err) {
       console.error('Failed to load QR settings:', err);
@@ -188,6 +189,7 @@ export default function AttendanceDashboardPage() {
   };
 
   const handleOpenSettingsModal = () => {
+    setGeoFeedback({ type: '', message: '' });
     setSettingsModalOpen(true);
     fetchQRSettings();
   };
@@ -273,20 +275,49 @@ export default function AttendanceDashboardPage() {
 
   const handleSaveGeofence = async (e) => {
     e.preventDefault();
-    setSavingGeofence(true);
     setGeoFeedback({ type: '', message: '' });
+
+    const parsedLat = parseFloat(geoLat);
+    const parsedLng = parseFloat(geoLng);
+    const parsedRadius = parseInt(geoRadius, 10);
+
+    if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+      setGeoFeedback({ type: 'error', message: 'Please enter a valid latitude between -90 and 90.' });
+      return;
+    }
+
+    if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+      setGeoFeedback({ type: 'error', message: 'Please enter a valid longitude between -180 and 180.' });
+      return;
+    }
+
+    if (!Number.isFinite(parsedRadius) || parsedRadius < 10) {
+      setGeoFeedback({ type: 'error', message: 'Geofence radius must be at least 10 meters.' });
+      return;
+    }
+
+    setSavingGeofence(true);
 
     try {
       const res = await api.put('/attendance/geofence', {
-        latitude: parseFloat(geoLat),
-        longitude: parseFloat(geoLng),
-        radiusMeters: parseInt(geoRadius, 10),
+        latitude: parsedLat,
+        longitude: parsedLng,
+        radiusMeters: parsedRadius,
         isEnabled: Boolean(geoEnabled),
-        locationName: geoLocationName,
+        locationName: geoLocationName.trim() || 'MuscleGreed Main Facility',
       });
 
       if (res.data?.success) {
-        setGeoFeedback({ type: 'success', message: 'Geofence configuration saved successfully!' });
+        const updated = res.data.data;
+        if (updated) {
+          setGeoRadius(updated.geofenceRadiusMeters ?? parsedRadius);
+          setGeoLocationName(updated.locationName || 'MuscleGreed Main Facility');
+          setQrSettings((prev) => (prev ? { ...prev, ...updated } : prev));
+        }
+        setGeoFeedback({
+          type: 'success',
+          message: `Geofence saved (${updated?.geofenceRadiusMeters ?? parsedRadius}m radius at ${updated?.locationName || geoLocationName}).`,
+        });
       } else {
         setGeoFeedback({ type: 'error', message: res.data?.message || 'Failed to save geofence.' });
       }
@@ -1137,11 +1168,15 @@ export default function AttendanceDashboardPage() {
                       className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
                         geoFeedback.type === 'success'
                           ? 'bg-emerald-950/70 border border-emerald-500/40 text-emerald-300'
+                          : geoFeedback.type === 'info'
+                          ? 'bg-amber-950/50 border border-amber-500/40 text-amber-200'
                           : 'bg-red-950/70 border border-red-500/40 text-red-300'
                       }`}
                     >
                       {geoFeedback.type === 'success' ? (
                         <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : geoFeedback.type === 'info' ? (
+                        <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
                       ) : (
                         <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
                       )}
@@ -1149,12 +1184,33 @@ export default function AttendanceDashboardPage() {
                     </div>
                   )}
 
+                  <div>
+                    <label
+                      htmlFor="geofence-location-name"
+                      className="block text-[11px] font-bold uppercase text-zinc-400 mb-1 font-mono"
+                    >
+                      Location Name
+                    </label>
+                    <input
+                      id="geofence-location-name"
+                      type="text"
+                      value={geoLocationName}
+                      onChange={(e) => setGeoLocationName(e.target.value)}
+                      placeholder="e.g. MuscleGreed Main Facility"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1 font-mono">
+                      <label
+                        htmlFor="geofence-latitude"
+                        className="block text-[11px] font-bold uppercase text-zinc-400 mb-1 font-mono"
+                      >
                         Latitude
                       </label>
                       <input
+                        id="geofence-latitude"
                         type="text"
                         value={geoLat}
                         onChange={(e) => setGeoLat(e.target.value)}
@@ -1163,10 +1219,14 @@ export default function AttendanceDashboardPage() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1 font-mono">
+                      <label
+                        htmlFor="geofence-longitude"
+                        className="block text-[11px] font-bold uppercase text-zinc-400 mb-1 font-mono"
+                      >
                         Longitude
                       </label>
                       <input
+                        id="geofence-longitude"
                         type="text"
                         value={geoLng}
                         onChange={(e) => setGeoLng(e.target.value)}
@@ -1176,20 +1236,83 @@ export default function AttendanceDashboardPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="geofence-radius"
+                        className="block text-[11px] font-bold uppercase text-zinc-400 font-mono"
+                      >
+                        Geofence Radius (Meters)
+                      </label>
+                      <span className="text-[11px] font-mono text-amber-400 font-semibold">
+                        Current: {geoRadius || 0}m
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[25, 50, 100, 150, 250, 500, 1000].map((preset) => {
+                        const isActive = Number(geoRadius) === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setGeoRadius(preset)}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                              isActive
+                                ? 'bg-amber-500 text-zinc-950'
+                                : 'bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-amber-500/60 hover:text-white'
+                            }`}
+                          >
+                            {preset >= 1000 ? `${preset / 1000}km` : `${preset}m`}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        id="geofence-radius"
+                        type="number"
+                        min={10}
+                        step={5}
+                        value={geoRadius}
+                        onChange={(e) => setGeoRadius(e.target.value)}
+                        placeholder="100"
+                        className="w-full px-3 py-2 pr-16 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-amber-500"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono text-zinc-500 pointer-events-none">
+                        meters
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500">
+                      Minimum 10m. Members &amp; staff must be within {Number(geoRadius) || 100}m of these coordinates to punch attendance.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       onClick={handleCaptureGps}
                       disabled={capturingGps}
-                      className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-xs font-bold uppercase transition-colors flex items-center gap-1.5"
+                      className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-xs font-bold uppercase transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <MapPin className="w-3.5 h-3.5" />
                       <span>{capturingGps ? 'Capturing GPS...' : 'Auto-Capture My GPS Location'}</span>
                     </button>
+                    {Number.isFinite(parseFloat(geoLat)) && Number.isFinite(parseFloat(geoLng)) && (
+                      <a
+                        href={`https://www.google.com/maps?q=${encodeURIComponent(`${parseFloat(geoLat)},${parseFloat(geoLng)}`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-bold uppercase transition-colors"
+                      >
+                        Preview on Maps
+                      </a>
+                    )}
                     <button
                       type="submit"
                       disabled={savingGeofence}
-                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black uppercase transition-all"
+                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black uppercase transition-all cursor-pointer"
                     >
                       {savingGeofence ? 'Saving...' : 'Save Geofence'}
                     </button>
