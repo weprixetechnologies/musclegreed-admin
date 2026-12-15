@@ -171,8 +171,11 @@ export default function CameraScannerModal({ isOpen, onClose, onPunchSuccess }) 
       },
       (geoErr) => {
         console.error('Geolocation error:', geoErr);
+        const isPolicyBlocked = String(geoErr?.message || '').toLowerCase().includes('permissions policy');
         setErrorMsg(
-          'Location (GPS) permission is required to verify gym geofence. Please enable location on your device.'
+          isPolicyBlocked
+            ? 'Geolocation is disabled by a Permissions-Policy header or embedded frame. Open directly in a browser tab and allow geolocation=(self).'
+            : 'Location (GPS) permission is required to verify gym geofence. Please enable location on your device.'
         );
         setLoadingPunch(false);
       },

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 
 export function proxy(request) {
-  return NextResponse.next();
+  const response = NextResponse.next();
+  response.headers.set('Permissions-Policy', 'geolocation=(self), camera=(self)');
+  return response;
 }
 
 export const config = {

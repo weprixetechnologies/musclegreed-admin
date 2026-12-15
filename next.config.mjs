@@ -1,6 +1,19 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   allowedDevOrigins: ['localhost', 'musclegreedbackend.weprixe.in', 'adminmuscle.weprixe.in'],
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'Permissions-Policy',
+            value: 'geolocation=(self), camera=(self)',
+          },
+        ],
+      },
+    ];
+  },
   /* config options here */
   images: {
     remotePatterns: [

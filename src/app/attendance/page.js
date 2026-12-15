@@ -112,7 +112,9 @@ function AttendancePunchContent() {
       (geoErr) => {
         console.warn('GPS Error:', geoErr);
         setPunching(false);
-        if (geoErr.code === 1) {
+        if (String(geoErr?.message || '').toLowerCase().includes('permissions policy')) {
+          setErrorMessage('Geolocation is disabled by the server Permissions-Policy header or embedded browser frame. Open this page directly in a browser tab and ensure Permissions-Policy allows geolocation=(self).');
+        } else if (geoErr.code === 1) {
           setErrorMessage('Location permission was denied. Please allow location access in your browser settings to verify gym presence.');
         } else if (geoErr.code === 2) {
           setErrorMessage('Could not acquire your GPS position. Please check your device location settings.');

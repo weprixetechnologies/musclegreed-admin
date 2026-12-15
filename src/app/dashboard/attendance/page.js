@@ -104,6 +104,7 @@ export default function AttendanceDashboardPage() {
   const [savingGeofence, setSavingGeofence] = useState(false);
   const [capturingGps, setCapturingGps] = useState(false);
   const [geoFeedback, setGeoFeedback] = useState({ type: '', message: '' });
+  const [coordPasteInput, setCoordPasteInput] = useState('');
 
   const isAdminOrSuper = ['superadmin', 'admin'].includes(admin?.role?.toLowerCase());
 
@@ -190,6 +191,7 @@ export default function AttendanceDashboardPage() {
 
   const handleOpenSettingsModal = () => {
     setGeoFeedback({ type: '', message: '' });
+    setCoordPasteInput('');
     setSettingsModalOpen(true);
     fetchQRSettings();
   };
@@ -243,6 +245,36 @@ export default function AttendanceDashboardPage() {
     }
   };
 
+  const parseAndApplyCoordinates = (rawText) => {
+    setCoordPasteInput(rawText);
+    const text = String(rawText || '').trim();
+    if (!text) return;
+
+    const patterns = [
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+      /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+      /[?&](?:q|ll|query|center)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+      /(-?\d{1,2}(?:\.\d+)?)[,\s]+(-?\d{1,3}(?:\.\d+)?)/,
+    ];
+
+    for (const regex of patterns) {
+      const match = text.match(regex);
+      if (match) {
+        const lat = parseFloat(match[1]);
+        const lng = parseFloat(match[2]);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          setGeoLat(lat.toFixed(8));
+          setGeoLng(lng.toFixed(8));
+          setGeoFeedback({
+            type: 'success',
+            message: `Coordinates parsed: Lat ${lat.toFixed(6)}, Lng ${lng.toFixed(6)}. Click Save Geofence.`,
+          });
+          return;
+        }
+      }
+    }
+  };
+
   const handleCaptureGps = () => {
     if (!navigator.geolocation) {
       setGeoFeedback({ type: 'error', message: 'Geolocation is not supported by your browser.' });
@@ -264,10 +296,19 @@ export default function AttendanceDashboardPage() {
       },
       (err) => {
         setCapturingGps(false);
-        setGeoFeedback({
-          type: 'error',
-          message: `GPS permission denied or unavailable: ${err.message}`,
-        });
+        const msg = String(err?.message || '');
+        if (msg.toLowerCase().includes('permissions policy')) {
+          setGeoFeedback({
+            type: 'error',
+            message:
+              'Browser geolocation is blocked by a Permissions-Policy header or embedded iframe. Ensure your server/proxy sends "Permissions-Policy: geolocation=(self)" and open in a top-level HTTPS/localhost tab — or paste a Google Maps link / "Lat, Lng" below.',
+          });
+        } else {
+          setGeoFeedback({
+            type: 'error',
+            message: `GPS permission denied or unavailable: ${msg || 'Unknown error'}`,
+          });
+        }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -1198,6 +1239,33 @@ export default function AttendanceDashboardPage() {
                       onChange={(e) => setGeoLocationName(e.target.value)}
                       placeholder="e.g. MuscleGreed Main Facility"
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="geofence-paste-coords"
+                        className="block text-[11px] font-bold uppercase text-zinc-400 font-mono"
+                      >
+                        Quick Fill: Paste Google Maps Link or &quot;Lat, Lng&quot;
+                      </label>
+                      <a
+                        href="https://www.google.com/maps"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] font-mono text-amber-400 hover:text-amber-300 underline underline-offset-2"
+                      >
+                        Open Google Maps
+                      </a>
+                    </div>
+                    <input
+                      id="geofence-paste-coords"
+                      type="text"
+                      value={coordPasteInput}
+                      onChange={(e) => parseAndApplyCoordinates(e.target.value)}
+                      placeholder="Paste Google Maps URL (e.g. https://maps.google.com/?q=28.6139,77.2090) or 28.6139, 77.2090"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-amber-500"
                     />
                   </div>
 
